@@ -1,0 +1,5 @@
+{
+  "name": "@edltp/worker",
+  "private": true,
+  "type": "module"
+}

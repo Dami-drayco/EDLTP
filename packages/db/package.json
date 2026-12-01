@@ -1,0 +1,5 @@
+{
+  "name": "@edltp/db",
+  "private": true,
+  "type": "module"
+}
