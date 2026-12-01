@@ -14,7 +14,7 @@ export function connect(config: Config, mode: "development" | "test") {
     commandTimeout: 2000,
     lazyConnect: true,
     maxRetriesPerRequest: 0,
-    retryStrategy: () => null,
+    retryStrategy: (attempts) => Math.min(100 * attempts, 2000),
   });
   return {
     pool,

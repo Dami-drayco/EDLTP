@@ -1,3 +1,4 @@
+import { acknowledgement, subscription } from "./protocol.js";
 import { z } from "zod";
 
 export const responderKind = z.enum(["ambulance", "fire", "police"]);
@@ -15,6 +16,8 @@ export const locationFrame = coordinates.extend({
 });
 export const gatewayFrame = z.discriminatedUnion("type", [
   locationFrame,
+  subscription,
+  acknowledgement,
   z.object({
     type: z.literal("auth"),
     ticket: z.string().regex(/^[A-Za-z0-9_-]{43}$/),

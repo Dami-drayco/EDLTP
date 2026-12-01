@@ -1,3 +1,4 @@
+import { registerSnapshots } from "./snapshots.js";
 import { registerIncidents } from "./incidents.js";
 import { CommandFailure } from "../../../packages/db/src/dispatch.js";
 import { jobs } from "../../../packages/db/src/jobs.js";
@@ -28,6 +29,16 @@ const incidentRow = z.object({
   longitude: z.number(),
   responderAssigned: z.boolean(),
   responderAccepted: z.boolean(),
+  tracking: z
+    .object({
+      id: z.uuid(),
+      unitCode: z.string(),
+      firstName: z.string().nullable(),
+      lat: z.number().nullable(),
+      lng: z.number().nullable(),
+      etaSeconds: z.number().nullable(),
+    })
+    .nullable(),
 });
 const auditFilters = z.object({
   incidentId: z.uuid().optional(),
@@ -51,15 +62,13 @@ export function buildApi(config: Config, mode: "development" | "test") {
   });
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof CommandFailure)
-      return reply
-        .code(error.statusCode)
-        .send({
-          error: {
-            code: error.code,
-            message: error.message,
-            currentState: error.currentState,
-          },
-        });
+      return reply.code(error.statusCode).send({
+        error: {
+          code: error.code,
+          message: error.message,
+          currentState: error.currentState,
+        },
+      });
     if (error instanceof ApiError)
       return reply
         .code(error.statusCode)
@@ -88,7 +97,14 @@ export function buildApi(config: Config, mode: "development" | "test") {
           EXISTS(SELECT 1 FROM assignments a JOIN responders r ON r.id=a.responder_id
             WHERE a.incident_id=i.id AND r.user_id=$2 AND a.id=i.current_assignment_id
               AND a.status IN ('accepted','en_route','on_scene')) AS "responderAccepted"
-          FROM incidents i WHERE i.id=$1`,
+          , CASE WHEN current.status IN ('accepted','en_route','on_scene') THEN
+            jsonb_build_object('id',r.id,'unitCode',r.unit_code,'firstName',split_part(u.display_name,' ',1),
+              'lat',ST_Y(r.location::geometry),'lng',ST_X(r.location::geometry),
+              'etaSeconds',round(ST_Distance(i.location,r.location)/12))
+            END AS tracking
+          FROM incidents i LEFT JOIN assignments current ON current.id=i.current_assignment_id
+          LEFT JOIN responders r ON r.id=current.responder_id LEFT JOIN users u ON u.id=r.user_id
+          WHERE i.id=$1`,
         [id, actor.id],
       );
       const row = result.rows[0]
@@ -115,11 +131,15 @@ export function buildApi(config: Config, mode: "development" | "test") {
         note,
         responderAssigned,
         responderAccepted,
+        tracking,
         ...snapshot
       } = item;
       void [responderAssigned, responderAccepted];
       return {
         ...snapshot,
+        ...(tracking && (staff || own || responderAccepted)
+          ? { tracking }
+          : {}),
         ...(staff || own ? { requesterId } : {}),
         ...(precise
           ? { location: { lat: latitude, lng: longitude }, note }
@@ -155,5 +175,6 @@ export function buildApi(config: Config, mode: "development" | "test") {
   });
   registerResponders(app, db.pool, config.JWT_SECRET);
   registerIncidents(app, db.pool, config, queue);
+  registerSnapshots(app, db.pool, config.JWT_SECRET);
   return app;
 }

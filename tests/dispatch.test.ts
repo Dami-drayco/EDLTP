@@ -27,7 +27,7 @@ let responderId: string;
 async function clean(all = false) {
   await admin.query(`BEGIN;
     ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
-    TRUNCATE incidents,audit_log,location_breadcrumbs${all ? ",users,incident_types" : ""} RESTART IDENTITY CASCADE;
+    TRUNCATE incidents,audit_log,location_breadcrumbs,channel_cursors${all ? ",users,incident_types" : ""} RESTART IDENTITY CASCADE;
     ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;
     COMMIT;`);
   await db.redis.flushdb();

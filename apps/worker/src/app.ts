@@ -1,3 +1,4 @@
+import { relayOutbox } from "../../../packages/db/src/outbox.js";
 import { Worker } from "bullmq";
 import type { Config } from "../../../packages/shared/src/config.js";
 import { createService } from "../../../packages/shared/src/service.js";
@@ -68,6 +69,9 @@ export function buildWorker(config: Config, mode: "development" | "test") {
   const stopFlush = schedule("Position flush failed", 5000, store.flush);
   // Redis jobs are wake-up signals. Recover committed work if the producer
   // crashes after committing or Redis loses a delayed job.
+  const stopRelay = schedule("Outbox relay failed", 50, async () => {
+    await relayOutbox(db.pool, db.redis);
+  });
   const stopRecovery = schedule("Dispatch recovery failed", 250, async () => {
     const [incidents, offers] = await Promise.all([
       db.pool.query<{
@@ -88,7 +92,7 @@ export function buildWorker(config: Config, mode: "development" | "test") {
     ]);
   });
   app.addHook("preClose", async () => {
-    await Promise.all([stopFlush(), stopRecovery()]);
+    await Promise.all([stopFlush(), stopRecovery(), stopRelay()]);
     await worker.close();
     await pendingJobs.queue.close();
   });

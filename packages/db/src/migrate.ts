@@ -51,7 +51,7 @@ export async function migrate(
     await client.query(`GRANT USAGE ON SCHEMA public TO ${roleIdentifier}`);
     await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON
       users, incident_types, responders, incidents, assignments, incident_events,
-      sms_outbox, location_breadcrumbs, refresh_tokens, offer_idempotency TO ${roleIdentifier}`);
+      sms_outbox, location_breadcrumbs, refresh_tokens, offer_idempotency, channel_cursors, channel_events TO ${roleIdentifier}`);
     await client.query(
       `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${roleIdentifier}`,
     );

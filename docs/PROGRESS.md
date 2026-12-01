@@ -32,3 +32,10 @@ Use `.env.example` as the template, set the native service connection URLs and s
 - Added BullMQ severity priority and delayed offer jobs. The worker also scans PostgreSQL for committed work to recover missed queue entries and replay due timeouts safely.
 - `pnpm lint && pnpm typecheck && pnpm test` passed with 38 tests in 33.08 seconds. The six race scenarios ran 100 iterations each. The real API and BullMQ integration test verified one incident for duplicate submissions, expiry, and a second offer to a different unit.
 - Disconnect-versus-accept exercises the SQL and Redis presence race. Watchdog-driven failure and reassignment are Phase 5.
+
+## Phase 4 — Complete
+
+- Added the v1 channel protocol, role checks, bounded replay, acknowledgements, heartbeat and token expiry, gap recovery, backpressure handling, and scoped snapshots.
+- Added the PostgreSQL outbox relay and Redis fan-out. Real integration tests forced disconnect, duplicate publication, auth expiry, forbidden subscription, and replay-window overflow.
+- `pnpm lint && pnpm typecheck && pnpm test` passed with 42 tests in 31.25 seconds. The reconnect test observed sequences 1 through 6 once each after disconnect and replay.
+- Added live GPS fan-out and ten-second breadcrumb downsampling. Phase 5 adds watchdog recovery and the simulated SMS service.

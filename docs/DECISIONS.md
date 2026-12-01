@@ -11,3 +11,7 @@ Access JWTs use HS256 with a configured secret. Rotation uses a transactional de
 ## Assignment commands
 
 Offer idempotency keys use a separate durable relation so that a retry can replay its successful action even when the assignment advances. Unmatched scheduling fields persist the next retry and escalation time in PostgreSQL. No preferred capabilities yields a zero capability component. Administrative force assignment uses an offer and requires the responder version shown in the dispatcher list.
+
+## Channel sequencing
+
+Incident feeds use `incidents.event_seq` and replay directly from incident events. Responder and dispatcher feeds aggregate events from multiple incidents, so the relay allocates a durable separate cursor per aggregate channel. An advisory session lock protects relay order while Redis publication runs outside an open SQL transaction. Retrying a relay reuses the durable cursor. The dispatcher loads a scoped snapshot before replay on each connection.
