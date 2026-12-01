@@ -1,3 +1,4 @@
+import { registerResponders } from "./responders.js";
 import { z } from "zod";
 import type { Config } from "../../../packages/shared/src/config.js";
 import { createService } from "../../../packages/shared/src/service.js";
@@ -46,11 +47,9 @@ export function buildApi(config: Config, mode: "development" | "test") {
         .code(422)
         .send({ error: { code: "INVALID_INPUT", message: "Invalid request" } });
     request.log.error({ err: error }, "API request failed");
-    return reply
-      .code(500)
-      .send({
-        error: { code: "INTERNAL_ERROR", message: "Unexpected server error" },
-      });
+    return reply.code(500).send({
+      error: { code: "INTERNAL_ERROR", message: "Unexpected server error" },
+    });
   });
   app.register(async (scope) => {
     await registerAuth(scope, config, db);
@@ -132,5 +131,6 @@ export function buildApi(config: Config, mode: "development" | "test") {
       return { entries: rows };
     });
   });
+  registerResponders(app, db.pool, config.JWT_SECRET);
   return app;
 }

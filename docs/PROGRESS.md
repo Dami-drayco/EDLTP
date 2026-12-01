@@ -17,3 +17,11 @@ Use `.env.example` as the template, set the native service connection URLs and s
 - `pnpm db:reset` is the explicitly destructive local demo reset. It drops only `dispatch`, then bootstraps, migrates, and seeds. To apply migrations without a reset, use `pnpm db:migrate`; use `pnpm db:seed` to seed. The existing legacy development database was preserved during verification.
 - `pnpm lint && pnpm typecheck && pnpm test` passed with 26 tests. Integration tests ran against PostgreSQL `dispatch_test` and Redis DB 1, and cleaned both between auth cases.
 - Live presence, matching, WebSocket subscriptions, and role dashboards remain upcoming.
+
+## Phase 2 — Complete
+
+- Added responder duty controls and dispatcher unit listing with authenticated, scoped access.
+- Added one-time-ticket gateway authentication and real location ingestion. Redis GEO and presence are updated from authenticated frames, stale sequences are rejected, and the worker persists the latest positions every five seconds.
+- Added PostGIS ring search and typed candidate selection. `WRITE_SPATIAL_PLAN=1 pnpm test` regenerated `docs/spatial-query.md` with real 20,000-unit plans. PostgreSQL used GiST for candidate lookup and used a KNN index scan for the larger rings.
+- `pnpm lint && pnpm typecheck && pnpm test` passed with 29 tests. The new gateway test used a real socket, PostgreSQL `dispatch_test`, and Redis DB 1.
+- Matching and assignment commands are the next phase. Full subscriptions and replay remain Phase 4.

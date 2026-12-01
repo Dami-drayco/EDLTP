@@ -1,3 +1,10 @@
-import { serve } from "../../../packages/shared/src/service.js";
+import { loadConfig } from "../../../packages/shared/src/config.js";
+import { listen } from "../../../packages/shared/src/service.js";
+import { buildGateway } from "./app.js";
 
-await serve("gateway", "GATEWAY_PORT");
+const config = loadConfig();
+await listen(
+  buildGateway(config, "development"),
+  config.HOST,
+  config.GATEWAY_PORT,
+);
