@@ -46,3 +46,10 @@ Use `.env.example` as the template, set the native service connection URLs and s
 - Applied the approved 55-second threshold. Degradation stays at 15 seconds, check-in at 30 seconds, and the watchdog interval at two seconds.
 - Lint and typecheck passed. All 46 tests passed on native PostgreSQL and Redis, including the real socket test requiring a replacement offer within 60 seconds of disconnect.
 - Disabled per-connection PostgreSQL JIT for short dispatch queries after the PostgreSQL 16 CI spatial test timed out. The production query and its test assertions were preserved.
+
+## Phase 6 — Complete
+
+- Added the React requester, responder, and dispatcher workspaces, with role-scoped routes and HTTP authorization, Leaflet maps, GPS and synthetic movement, offer countdowns, incident timelines, queue filters, audited manual controls, and audit and SMS views.
+- The three screens use the shared reconnect client and authoritative snapshots. Location updates drive smoothly animated markers, and reconnect reloads the applicable snapshot when replay cannot recover the channel.
+- `pnpm build:web`, lint, typecheck, and all 47 tests passed. The Chromium test completed a requester report, responder acceptance and simulated movement, dispatcher inspection, a gateway disconnect and reconnect, and incident resolution against the real isolated stack.
+- GitHub Actions passed at Phase 5 on Node.js 22 and PostgreSQL 16 after the JIT change.

@@ -32,8 +32,13 @@ export function registerSnapshots(
         correlationId: request.id,
         ip: request.ip,
       });
+      const average = await client.query<{
+        seconds: number | null;
+      }>(`SELECT AVG(EXTRACT(epoch FROM a.offered_at-i.created_at))::float8 AS seconds
+        FROM assignments a JOIN incidents i ON i.id=a.incident_id WHERE a.attempt_no=1`);
       return {
         asOfSeq: cursor.rows[0]?.last_seq ?? 0,
+        averageAssignmentSeconds: average.rows[0]?.seconds ?? null,
         incidents: incidents.rows,
         responders: responders.rows,
       };
@@ -48,9 +53,12 @@ export function registerSnapshots(
         id: string;
         status: string;
         unit_code: string;
-      }>("SELECT id,status,unit_code FROM responders WHERE user_id=$1", [
-        actor.id,
-      ]);
+        lat: number | null;
+        lng: number | null;
+      }>(
+        "SELECT id,status,unit_code,ST_Y(location::geometry) AS lat,ST_X(location::geometry) AS lng FROM responders WHERE user_id=$1",
+        [actor.id],
+      );
       const responder = requireResource(unit.rows[0], true);
       const cursor = await client.query<{ last_seq: number }>(
         "SELECT last_seq FROM channel_cursors WHERE channel=$1",

@@ -1,0 +1,401 @@
+import { useEffect, useState } from "react";
+import { z } from "zod";
+import {
+  detail,
+  dispatchSnapshot,
+  pointOf,
+  auditRows,
+  smsRows,
+  title,
+  type Point,
+} from "./models.js";
+import { LiveMap, type Marker } from "./map.js";
+import { useQuery, useStream } from "./live.js";
+import type { Api } from "./api.js";
+
+export function Dispatcher({
+  api,
+  report,
+}: {
+  api: Api;
+  report: (msg: string) => void;
+}) {
+  const view = useQuery(
+    () => api.request(dispatchSnapshot, "/snapshots/dispatch"),
+    report,
+    [api],
+  );
+  const [selected, setSelected] = useState("");
+  const [status, setStatus] = useState("");
+  const [type, setType] = useState("");
+  const [severity, setSeverity] = useState("");
+  const [tab, setTab] = useState("incidents");
+  const [reason, setReason] = useState("");
+  const [target, setTarget] = useState("");
+  const [live, setLive] = useState<Record<string, Point>>({});
+  const item = useQuery(
+    () =>
+      selected
+        ? api.request(detail, `/incidents/${selected}`)
+        : Promise.resolve(undefined),
+    report,
+    [api, selected],
+  );
+  const history = useQuery(
+    () =>
+      tab === "audit"
+        ? api.request(auditRows, "/audit?limit=30")
+        : Promise.resolve(undefined),
+    report,
+    [api, tab],
+  );
+  const messages = useQuery(
+    () =>
+      tab === "sms"
+        ? api.request(smsRows, "/sms/outbox")
+        : Promise.resolve(undefined),
+    report,
+    [api, tab],
+  );
+  const socket = useStream(
+    api,
+    async () => (await view.reload()).asOfSeq,
+    (event) => {
+      if ("locSeq" in event)
+        setLive((old) => ({ ...old, [event.data.responderId]: event.data }));
+      else {
+        view.schedule();
+        if (event.data.incidentId === selected) item.schedule();
+        history.schedule();
+        messages.schedule();
+      }
+    },
+    report,
+  );
+  useEffect(() => {
+    if (view.value) socket.watch("dispatch:all", view.value.asOfSeq);
+  }, [view.value, socket.watch]);
+  useEffect(() => {
+    const timer = setInterval(view.schedule, 5000);
+    return () => clearInterval(timer);
+  }, [view.schedule]);
+  const units = view.value?.responders ?? [];
+  const incidents = view.value?.incidents ?? [];
+  const filtered = incidents.filter(
+    (row) =>
+      (!status || row.status === status) &&
+      (!type || row.type_code === type) &&
+      (!severity || row.severity === +severity),
+  );
+  const markers: Marker[] = [];
+  for (const row of units) {
+    const location = live[row.id] ?? pointOf(row);
+    if (location)
+      markers.push({
+        ...location,
+        id: row.id,
+        label: `${row.unit_code} · ${title(row.status)}`,
+        style:
+          row.status === "offline"
+            ? "offline"
+            : row.status === "reserved"
+              ? "reserved"
+              : "unit",
+      });
+  }
+  for (const row of filtered) {
+    const location = pointOf(row);
+    if (location)
+      markers.push({
+        ...location,
+        id: row.id,
+        label: `${title(row.type_code)} · Severity ${row.severity}`,
+        style: "incident",
+        size: row.severity + 6,
+      });
+  }
+  const current = item.value?.id === selected ? item.value : undefined;
+  async function act(action: "cancel" | "reassign" | "force-assign") {
+    const unit = units.find((row) => row.id === target);
+    const body =
+      action === "force-assign"
+        ? { reason, responderId: target, version: unit?.version }
+        : { reason };
+    try {
+      await api.request(
+        z.unknown(),
+        `/incidents/${selected}/${action}`,
+        "POST",
+        body,
+      );
+      await Promise.all([view.reload(), item.reload()]);
+    } catch (error) {
+      report((error as Error).message);
+    }
+  }
+  return (
+    <>
+      <div className="heading">
+        <div>
+          <h1>Command center</h1>
+          <p className="muted">Monitor incidents and field units.</p>
+        </div>
+        <span className={`pill ${socket.state}`}>{title(socket.state)}</span>
+      </div>
+      <div className="metrics">
+        <div>
+          <strong>{incidents.length}</strong>Active incidents
+        </div>
+        <div>
+          <strong>
+            {units.filter((row) => row.status === "available").length}
+          </strong>
+          Available units
+        </div>
+        <div>
+          <strong>
+            {incidents.filter((row) => row.status === "unmatched").length}
+          </strong>
+          Unmatched
+        </div>
+        <div>
+          <strong>
+            {view.value?.averageAssignmentSeconds?.toFixed(2) ?? "—"}
+          </strong>
+          Avg. assignment (s)
+        </div>
+      </div>
+      <nav aria-label="Dispatcher views" className="row tabs">
+        {[
+          ["incidents", "Incidents"],
+          ["audit", "Audit log"],
+          ["sms", "SMS outbox"],
+        ].map(([id, name]) => (
+          <button
+            key={id}
+            aria-pressed={tab === id}
+            onClick={() => setTab(id ?? "incidents")}
+          >
+            {name}
+          </button>
+        ))}
+      </nav>
+      {tab === "incidents" && (
+        <div className="layout">
+          <section className="map-frame">
+            <LiveMap markers={markers} />
+          </section>
+          <div className="stack">
+            <section className="panel">
+              <h2>Incident queue</h2>
+              <div className="filters">
+                <label>
+                  Status
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                  >
+                    <option value="">All</option>
+                    {[...new Set(incidents.map((row) => row.status))].map(
+                      (s) => (
+                        <option key={s} value={s}>
+                          {title(s)}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+                <label>
+                  Type
+                  <select
+                    value={type}
+                    onChange={(e) => setType(e.target.value)}
+                  >
+                    <option value="">All</option>
+                    {[...new Set(incidents.map((row) => row.type_code))].map(
+                      (t) => (
+                        <option key={t} value={t}>
+                          {title(t)}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+                <label>
+                  Severity
+                  <select
+                    value={severity}
+                    onChange={(e) => setSeverity(e.target.value)}
+                  >
+                    <option value="">All</option>
+                    {[1, 2, 3].map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {!filtered.length ? (
+                <p className="muted">
+                  {view.value ? "No incidents match." : "Loading incidents…"}
+                </p>
+              ) : (
+                filtered.map((row) => (
+                  <button
+                    className="queue-item"
+                    key={row.id}
+                    aria-pressed={selected === row.id}
+                    onClick={() => {
+                      setSelected(row.id);
+                      setTarget("");
+                      setReason("");
+                    }}
+                  >
+                    <strong>{title(row.type_code)}</strong>
+                    <span>
+                      {title(row.status)} · S{row.severity}
+                    </span>
+                  </button>
+                ))
+              )}
+            </section>
+            {selected && (
+              <section className="panel">
+                <h2>Incident detail</h2>
+                {!current ? (
+                  <p>Loading incident…</p>
+                ) : (
+                  <>
+                    <p>
+                      <strong>{title(current.typeCode)}</strong> ·{" "}
+                      {title(current.status)}
+                    </p>
+                    <ol className="timeline">
+                      {current.history.map((event) => (
+                        <li key={event.seq}>{title(event.type)}</li>
+                      ))}
+                    </ol>
+                    <h3>Assignment history</h3>
+                    {current.assignments?.length ? (
+                      current.assignments.map((a) => (
+                        <details key={a.id}>
+                          <summary>
+                            {a.unit_code} · {title(a.status)}{" "}
+                            {a.score && `· Score ${a.score}`}
+                          </summary>
+                          {typeof a.score_breakdown === "object" &&
+                            a.score_breakdown !== null && (
+                              <pre>
+                                {JSON.stringify(a.score_breakdown, null, 2)}
+                              </pre>
+                            )}
+                        </details>
+                      ))
+                    ) : (
+                      <p className="muted">No assignment attempts.</p>
+                    )}
+                    {!["resolved", "cancelled"].includes(current.status) && (
+                      <>
+                        <label>
+                          Reason
+                          <textarea
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            maxLength={500}
+                          />
+                        </label>
+                        <label>
+                          Available unit
+                          <select
+                            value={target}
+                            onChange={(e) => setTarget(e.target.value)}
+                          >
+                            <option value="">Select unit</option>
+                            {units
+                              .filter(
+                                (row) =>
+                                  row.status === "available" &&
+                                  row.conn_state === "connected",
+                              )
+                              .map((row) => (
+                                <option key={row.id} value={row.id}>
+                                  {row.unit_code}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        <div className="row">
+                          {(
+                            ["force-assign", "reassign", "cancel"] as const
+                          ).map((action) => (
+                            <button
+                              key={action}
+                              disabled={
+                                !reason.trim() ||
+                                (action === "force-assign" && !target)
+                              }
+                              onClick={() => void act(action)}
+                            >
+                              {title(action.replace("-", " "))}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+              </section>
+            )}
+          </div>
+        </div>
+      )}
+      {tab === "audit" && (
+        <section className="panel">
+          <h2>Audit log</h2>
+          {history.value?.entries.length ? (
+            history.value.entries.map((row) => (
+              <div className="list-row" key={row.id}>
+                <strong>{title(row.action)}</strong>
+                <span>{title(row.entity_type)}</span>
+                <time>{new Date(row.created_at).toLocaleString()}</time>
+              </div>
+            ))
+          ) : (
+            <p className="muted">
+              {history.value ? "No audit events." : "Loading audit log…"}
+            </p>
+          )}
+        </section>
+      )}
+      {tab === "sms" && (
+        <section className="panel">
+          <h2>Simulated SMS outbox</h2>
+          {messages.value?.messages.length ? (
+            messages.value.messages.map((row) => {
+              const link = row.body.match(
+                /http:\/\/127\.0\.0\.1:\d+\/sms\/r\/[\w.-]+/,
+              )?.[0];
+              return (
+                <div className="list-row" key={row.id}>
+                  <span className="pill">{title(row.status)}</span>
+                  <span>{link ? row.body.replace(link, "") : row.body}</span>
+                  {link && (
+                    <a href={link} target="_blank" rel="noreferrer">
+                      Open simulated offer
+                    </a>
+                  )}
+                  <time>{new Date(row.created_at).toLocaleTimeString()}</time>
+                </div>
+              );
+            })
+          ) : (
+            <p className="muted">
+              {messages.value
+                ? "No simulated messages."
+                : "Loading SMS outbox…"}
+            </p>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

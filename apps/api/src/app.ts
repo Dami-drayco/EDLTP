@@ -1,3 +1,4 @@
+import { registerCatalog } from "./catalog.js";
 import { listSms } from "../../../packages/db/src/sms.js";
 import { registerSnapshots } from "./snapshots.js";
 import { registerIncidents } from "./incidents.js";
@@ -136,8 +137,24 @@ export function buildApi(config: Config, mode: "development" | "test") {
         ...snapshot
       } = item;
       void [responderAssigned, responderAccepted];
+      const history = await client.query(
+        `SELECT seq,type,created_at,
+        CASE WHEN $2 THEN payload ELSE jsonb_build_object('status',payload->>'status') END AS data
+        FROM incident_events WHERE incident_id=$1 AND seq<=$3 ORDER BY seq`,
+        [id, staff, snapshot.asOfSeq],
+      );
+      const assignments = staff
+        ? await client.query(
+            `SELECT a.id,r.unit_code,a.status,a.attempt_no,a.distance_m,
+        a.score,a.score_breakdown,a.offered_at,a.responded_at
+        FROM assignments a JOIN responders r ON r.id=a.responder_id WHERE a.incident_id=$1 ORDER BY attempt_no`,
+            [id],
+          )
+        : null;
       return {
         ...snapshot,
+        history: history.rows,
+        ...(assignments ? { assignments: assignments.rows } : {}),
         ...(tracking && (staff || own || responderAccepted)
           ? { tracking }
           : {}),
@@ -192,5 +209,6 @@ export function buildApi(config: Config, mode: "development" | "test") {
   registerResponders(app, db.pool, config.JWT_SECRET);
   registerIncidents(app, db.pool, config, queue);
   registerSnapshots(app, db.pool, config.JWT_SECRET);
+  registerCatalog(app, db.pool, config.JWT_SECRET);
   return app;
 }
