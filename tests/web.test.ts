@@ -1,3 +1,4 @@
+import { eventSchema } from "../packages/shared/src/protocol.js";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
@@ -107,6 +108,15 @@ it("completes a live requester, responder and dispatcher handoff and reconnect i
   const responder = await browser.newPage();
   const dispatcher = await browser.newPage();
   const errors: string[] = [];
+  const delivered: number[]=[];
+  requester.on("websocket",socket=>socket.on("framereceived",({payload})=>{
+    try{
+      const event=eventSchema.safeParse(JSON.parse(payload.toString()));
+      if(event.success&&event.data.type==="assignment.en_route") {
+        delivered.push(Date.now()-Date.parse(event.data.ts));
+      }
+    }catch{ /* Individual control frames do not carry delivery timestamps. */ }
+  }));
   for (const page of [requester, responder, dispatcher])
     page.on("pageerror", (error) => errors.push(error.message));
   await Promise.all([
@@ -174,4 +184,8 @@ it("completes a live requester, responder and dispatcher handoff and reconnect i
     .getByRole("heading", { name: "Audit log", exact: true })
     .waitFor();
   expect(errors).toEqual([]);
+  expect(delivered).toHaveLength(1);
+  expect(delivered[0]).toBeGreaterThanOrEqual(0);
+  expect(delivered[0]).toBeLessThan(1000);
+  console.log(JSON.stringify({scenario:"requester-live-delivery",milliseconds:delivered[0]}));
 }, 60000);

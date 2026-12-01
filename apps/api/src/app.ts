@@ -1,3 +1,5 @@
+import { registerAdmin } from "./admin.js";
+import { registerMetrics } from "../../../packages/db/src/metrics.js";
 import { registerCatalog } from "./catalog.js";
 import { listSms } from "../../../packages/db/src/sms.js";
 import { registerSnapshots } from "./snapshots.js";
@@ -210,5 +212,7 @@ export function buildApi(config: Config, mode: "development" | "test") {
   registerIncidents(app, db.pool, config, queue);
   registerSnapshots(app, db.pool, config.JWT_SECRET);
   registerCatalog(app, db.pool, config.JWT_SECRET);
+  registerMetrics(app, db.pool);
+  registerAdmin(app, db.pool, config.JWT_SECRET);
   return app;
 }

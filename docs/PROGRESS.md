@@ -60,3 +60,10 @@ Use `.env.example` as the template, set the native service connection URLs and s
 - `pnpm sim:test --responders 200 --incidents 50 --seed 1 --burst --speed 4x` completed with 50 evaluated incidents, zero invariant violations, and p50/p95/p99 decision times of 253/356/368 ms. Nine declines and three timeouts produced 12 reassignments.
 - The first run exposed that a fixed 65-second total simulation window could miss the end of a mission after several offer expirations. The runner now waits for terminal state through a bounded overall retry window. The decision latency limit and invariant assertions are unchanged.
 - Lint, typecheck, and all 49 tests passed after the changes. Phase 6 also passed GitHub Actions on PostgreSQL 16. Next is the ten-seed normal and chaos verification matrix.
+
+## Phase 8 — Complete
+
+- Added loopback-only Prometheus metrics and automated coverage for all 44 cells of the role-permission matrix. Added explicit capability mapping and live browser delivery checks.
+- Lint, typecheck, and all 101 tests passed on native services. The browser status event arrived in 34 ms. The real disconnect test measured 56.057 seconds.
+- The load matrix passed all 20 runs. Each used 200 responders and 50 burst incidents. There were zero invariant violations, the worst per-run p95 was 649.7 ms, and all 10 injected offline cases received replacement offers within 56.199 seconds.
+- Reproduce with `pnpm verify:report`. The generated measurements are in `docs/test-report.md` and the scrape guide is in `docs/metrics.md`.

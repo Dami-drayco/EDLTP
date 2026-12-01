@@ -1,3 +1,4 @@
+import { registerMetrics } from "../../../packages/db/src/metrics.js";
 import { WebSocket, WebSocketServer } from "ws";
 import { Redis } from "ioredis";
 import { createService } from "../../../packages/shared/src/service.js";
@@ -40,6 +41,11 @@ export function buildGateway(config: Config, mode: "development" | "test") {
     connectTimeout: 2000,
   });
   const feeds = new Set<Feed>();
+  let locations = 0;
+  registerMetrics(app, db.pool, () => ({
+    connections: server.clients.size,
+    locations,
+  }));
   subscriber.on("error", (err) =>
     app.log.warn({ err }, "Live event subscriber error"),
   );
@@ -278,6 +284,7 @@ export function buildGateway(config: Config, mode: "development" | "test") {
         } else if (frame.type === "loc" && unitId) {
           if (await store.location(unitId, frame))
             await publishLocation(unitId, frame);
+          locations++;
           alive();
         } else {
           send({ type: "error", code: "FORBIDDEN" });

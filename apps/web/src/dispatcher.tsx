@@ -133,6 +133,23 @@ export function Dispatcher({
       report((error as Error).message);
     }
   }
+  async function resolveIncident() {
+    const assignment = current?.assignments?.find(
+      (row) => row.status === "on_scene",
+    );
+    if (!assignment) return;
+    try {
+      await api.request(
+        z.unknown(),
+        `/assignments/${assignment.id}/status`,
+        "POST",
+        { status: "completed", reason },
+      );
+      await Promise.all([view.reload(), item.reload()]);
+    } catch (error) {
+      report((error as Error).message);
+    }
+  }
   return (
     <>
       <div className="heading">
@@ -324,6 +341,14 @@ export function Dispatcher({
                           </select>
                         </label>
                         <div className="row">
+                          {current.status === "on_scene" && (
+                            <button
+                              disabled={!reason.trim()}
+                              onClick={() => void resolveIncident()}
+                            >
+                              Resolve
+                            </button>
+                          )}
                           {(
                             ["force-assign", "reassign", "cancel"] as const
                           ).map((action) => (

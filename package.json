@@ -14,7 +14,9 @@
     "db:reset": "tsx scripts/db.ts reset",
     "build:web": "vite build apps/web",
     "sim": "tsx tools/simulator/src/index.ts",
-    "sim:test": "tsx scripts/sim-check.ts"
+    "sim:test": "tsx scripts/sim-check.ts",
+    "verify:load": "tsx scripts/load-matrix.ts",
+    "verify:report": "tsx scripts/test-report.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

@@ -359,6 +359,18 @@ class VirtualUnit {
   }
 }
 
+async function gatewaySamples(ws: string) {
+  const url = new URL("/metrics", ws);
+  url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+  const result = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  if (!result.ok)
+    throw new Error(`Gateway telemetry metrics returned ${result.status}`);
+  const body = await result.text();
+  return Number(
+    /^edltp_locations_ingested_total (\d+)$/m.exec(body)?.[1] ?? NaN,
+  );
+}
+
 export async function runSimulation(
   config: Config,
   pool: Pool,
@@ -418,6 +430,8 @@ export async function runSimulation(
     );
     if (functioning.rows[0]?.count !== units.length)
       throw new Error("Not all synthetic responders became matchable");
+    const locationsBefore = await gatewaySamples(endpoints.ws);
+    const sampleStarted = performance.now();
     const actors = await Promise.all(
       requesters.map(async (email) => {
         const api = new SimApi(endpoints.http, config.JWT_SECRET);
@@ -477,8 +491,12 @@ export async function runSimulation(
       await wait(200);
     }
     const result = await inspectRun(pool, incidents, offline);
+    const sampleSeconds = (performance.now() - sampleStarted) / 1000;
+    const ingested = (await gatewaySamples(endpoints.ws)) - locationsBefore;
     return {
       seed: options.seed,
+      locationSamples: ingested,
+      locationsPerSecond: ingested / sampleSeconds,
       chaos: options.chaos,
       responders: units.length,
       durationMs: Math.round(performance.now() - begin),

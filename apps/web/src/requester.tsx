@@ -89,6 +89,16 @@ export function Requester({
       label: tracked.unitCode,
       style: "unit",
     });
+  const destination = current?.location;
+  const eta =
+    matchingPoint && destination
+      ? Math.hypot(
+          (matchingPoint.lat - destination.lat) * 111000,
+          (matchingPoint.lng - destination.lng) *
+            111000 *
+            Math.cos((destination.lat * Math.PI) / 180),
+        ) / 12
+      : tracked?.etaSeconds;
   const selectedType = type || types.value?.types[0]?.code || "";
   async function create() {
     setBusy(true);
@@ -150,7 +160,9 @@ export function Requester({
                 {tracked && (
                   <p>
                     <strong>{tracked.unitCode}</strong> · ETA{" "}
-                    {Math.max(1, Math.ceil((tracked.etaSeconds ?? 0) / 60))} min
+                    {eta === undefined || eta === null
+                      ? "—"
+                      : `${Math.max(0, Math.ceil(eta / 60))} min`}
                   </p>
                 )}
                 <ol className="timeline">
