@@ -1,0 +1,136 @@
+import { z } from "zod";
+import type { Config } from "../../../packages/shared/src/config.js";
+import { createService } from "../../../packages/shared/src/service.js";
+import { connect } from "../../../packages/db/src/connections.js";
+import { transaction } from "../../../packages/db/src/transaction.js";
+import { audit } from "../../../packages/db/src/audit.js";
+import {
+  ApiError,
+  allowRole,
+  authenticate,
+  requireResource,
+} from "./auth/guards.js";
+import { registerAuth } from "./auth/routes.js";
+
+const incidentRow = z.object({
+  id: z.uuid(),
+  requesterId: z.uuid(),
+  typeCode: z.string(),
+  status: z.string(),
+  severity: z.number().int(),
+  note: z.string().nullable(),
+  asOfSeq: z.number().int(),
+  latitude: z.number(),
+  longitude: z.number(),
+  responderAssigned: z.boolean(),
+  responderAccepted: z.boolean(),
+});
+const auditFilters = z.object({
+  incidentId: z.uuid().optional(),
+  actorId: z.uuid().optional(),
+  from: z.iso.datetime({ offset: true }).optional(),
+  to: z.iso.datetime({ offset: true }).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export function buildApi(config: Config, mode: "development" | "test") {
+  const db = connect(config, mode);
+  const app = createService("api", config, mode, db);
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ApiError)
+      return reply
+        .code(error.statusCode)
+        .send({ error: { code: error.code, message: error.message } });
+    if (error instanceof z.ZodError)
+      return reply
+        .code(422)
+        .send({ error: { code: "INVALID_INPUT", message: "Invalid request" } });
+    request.log.error({ err: error }, "API request failed");
+    return reply
+      .code(500)
+      .send({
+        error: { code: "INTERNAL_ERROR", message: "Unexpected server error" },
+      });
+  });
+  app.register(async (scope) => {
+    await registerAuth(scope, config, db);
+  });
+  app.get("/incidents/:id", async (request) => {
+    const { actor } = await authenticate(request, config.JWT_SECRET);
+    const { id } = z.object({ id: z.uuid() }).parse(request.params);
+    return transaction(db.pool, async (client) => {
+      const result = await client.query(
+        `SELECT i.id,i.requester_id AS "requesterId",i.type_code AS "typeCode",i.status,i.severity,i.note,
+          i.event_seq AS "asOfSeq", ST_Y(i.location::geometry) AS latitude, ST_X(i.location::geometry) AS longitude,
+          EXISTS(SELECT 1 FROM assignments a JOIN responders r ON r.id=a.responder_id
+            WHERE a.incident_id=i.id AND r.user_id=$2) AS "responderAssigned",
+          EXISTS(SELECT 1 FROM assignments a JOIN responders r ON r.id=a.responder_id
+            WHERE a.incident_id=i.id AND r.user_id=$2 AND a.id=i.current_assignment_id
+              AND a.status IN ('accepted','en_route','on_scene')) AS "responderAccepted"
+          FROM incidents i WHERE i.id=$1`,
+        [id, actor.id],
+      );
+      const row = result.rows[0]
+        ? incidentRow.parse(result.rows[0])
+        : undefined;
+      const staff = actor.role === "admin" || actor.role === "dispatcher";
+      const own = actor.role === "requester" && row?.requesterId === actor.id;
+      const responder =
+        actor.role === "responder" && row?.responderAssigned === true;
+      const item = requireResource(row, staff || own || responder);
+      const precise = staff || own || item.responderAccepted;
+      await audit(client, {
+        actor,
+        id,
+        action: "incident.view",
+        entity: "incident",
+        correlationId: request.id,
+        ip: request.ip,
+      });
+      const {
+        requesterId,
+        latitude,
+        longitude,
+        note,
+        responderAssigned,
+        responderAccepted,
+        ...snapshot
+      } = item;
+      void [responderAssigned, responderAccepted];
+      return {
+        ...snapshot,
+        ...(staff || own ? { requesterId } : {}),
+        ...(precise
+          ? { location: { lat: latitude, lng: longitude }, note }
+          : {}),
+      };
+    });
+  });
+  app.get("/audit", async (request) => {
+    const { actor } = await authenticate(request, config.JWT_SECRET);
+    allowRole(actor, "dispatcher", "admin");
+    const { incidentId, actorId, from, to, limit } = auditFilters.parse(
+      request.query,
+    );
+    return transaction(db.pool, async (client) => {
+      const { rows } = await client.query(
+        `SELECT * FROM audit_log WHERE ($1::uuid IS NULL OR (entity_type='incident' AND entity_id=$1))
+           AND ($2::uuid IS NULL OR actor_id=$2)
+           AND ($3::timestamptz IS NULL OR created_at >= $3)
+           AND ($4::timestamptz IS NULL OR created_at <= $4)
+         ORDER BY created_at DESC,id DESC LIMIT $5`,
+        [incidentId, actorId, from, to, limit],
+      );
+      await audit(client, {
+        actor,
+        id: incidentId ?? actor.id,
+        action: "audit.view",
+        entity: "audit",
+        correlationId: request.id,
+        ip: request.ip,
+      });
+      return { entries: rows };
+    });
+  });
+  return app;
+}

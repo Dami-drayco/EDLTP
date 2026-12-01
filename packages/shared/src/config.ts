@@ -26,6 +26,7 @@ const schemas = z
     ).optional(),
     REDIS_URL: serviceUrl(["redis:", "rediss:"], "/0"),
     TEST_REDIS_URL: serviceUrl(["redis:", "rediss:"], "/1"),
+    DEMO_PASSWORD: z.string().min(12),
     JWT_SECRET: z.string().min(32),
     SMS_SIGNING_SECRET: z.string().min(32),
     OFFER_TIMEOUT_SECONDS: integer.default(20),

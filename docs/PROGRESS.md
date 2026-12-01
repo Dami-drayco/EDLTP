@@ -9,3 +9,11 @@
 - The browser shows API readiness at this phase. Authentication, migrations, seeding, and `pnpm db:reset` are Phase 1 work. Dispatch, role dashboards, and the simulator are later phases. CI is configured and remote execution has yet to be checked.
 
 Use `.env.example` as the template, set the native service connection URLs and secrets, then run `pnpm install`, `pnpm bootstrap`, and `pnpm dev`.
+
+## Phase 1 — Complete
+
+- Added the PRD schema, both partial unique assignment indexes, refresh-token storage, repeatable migrations, append-only audit protection, and 28 demo users with 20 responder units and seven incident types.
+- Added Argon2 login, rotating refresh tokens, logout, Redis single-use WebSocket tickets, Redis auth rate limiting, role and ownership guards, incident snapshots, and audit search.
+- `pnpm db:reset` is the explicitly destructive local demo reset. It drops only `dispatch`, then bootstraps, migrates, and seeds. To apply migrations without a reset, use `pnpm db:migrate`; use `pnpm db:seed` to seed. The existing legacy development database was preserved during verification.
+- `pnpm lint && pnpm typecheck && pnpm test` passed with 26 tests. Integration tests ran against PostgreSQL `dispatch_test` and Redis DB 1, and cleaned both between auth cases.
+- Live presence, matching, WebSocket subscriptions, and role dashboards remain upcoming.

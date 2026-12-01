@@ -9,8 +9,8 @@ export function createService(
   name: string,
   config: Config,
   mode: "development" | "test",
+  connections = connect(config, mode),
 ) {
-  const connections = connect(config, mode);
   const logger = mode === "test" ? false : { name };
   const app = Fastify({
     logger,
@@ -43,7 +43,15 @@ export function createService(
 export async function serve(name: string, port: Port) {
   const config = loadConfig();
   const app = createService(name, config, "development");
-  await app.listen({ host: config.HOST, port: config[port] });
+  await listen(app, config.HOST, config[port]);
+}
+
+export async function listen(
+  app: ReturnType<typeof createService>,
+  host: string,
+  port: number,
+) {
+  await app.listen({ host, port });
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.once(
       signal,
