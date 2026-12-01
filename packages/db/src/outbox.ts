@@ -76,7 +76,10 @@ export async function relayOutbox(pool: Pool, redis: Redis) {
         // Publish outside a PostgreSQL transaction. A crash between publish
         // and mark only yields duplicates, which are safe with stable sequences.
         for (const message of messages)
-          await redis.publish(relayTopic, JSON.stringify(message));
+          await redis.publish(
+            relayTopic(redis.options.db),
+            JSON.stringify(message),
+          );
         await client.query(
           "UPDATE incident_events SET published_at=clock_timestamp() WHERE id=$1 AND published_at IS NULL",
           [row.id],

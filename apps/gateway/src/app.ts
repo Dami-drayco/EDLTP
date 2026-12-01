@@ -61,7 +61,7 @@ export function buildGateway(config: Config, mode: "development" | "test") {
     }
   });
   app.addHook("onReady", async () => {
-    await subscriber.subscribe(relayTopic);
+    await subscriber.subscribe(relayTopic(db.redis.options.db));
   });
   app.server.on("upgrade", (request, socket, head) => {
     if (request.url !== "/ws") return socket.destroy();
@@ -106,7 +106,10 @@ export function buildGateway(config: Config, mode: "development" | "test") {
       ? ["dispatch:all", `responder:${unitId}`, `incident:${incident}`]
       : ["dispatch:all", `responder:${unitId}`];
     for (const ch of channels)
-      await db.redis.publish(relayTopic, JSON.stringify({ ...event, ch }));
+      await db.redis.publish(
+        relayTopic(db.redis.options.db),
+        JSON.stringify({ ...event, ch }),
+      );
   }
 
   server.on("connection", (socket) => {

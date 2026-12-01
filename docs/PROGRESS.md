@@ -67,3 +67,10 @@ Use `.env.example` as the template, set the native service connection URLs and s
 - Lint, typecheck, and all 101 tests passed on native services. The browser status event arrived in 34 ms. The real disconnect test measured 56.057 seconds.
 - The load matrix passed all 20 runs. Each used 200 responders and 50 burst incidents. There were zero invariant violations, the worst per-run p95 was 649.7 ms, and all 10 injected offline cases received replacement offers within 56.199 seconds.
 - Reproduce with `pnpm verify:report`. The generated measurements are in `docs/test-report.md` and the scrape guide is in `docs/metrics.md`.
+
+## Phase 9 — Complete
+
+- Added the local README, architecture and sequence diagrams, five-minute demo, review guide, and FR-1–FR-16 acceptance audit in `docs/ACCEPTANCE.md`.
+- Verified a clean bootstrap and reset, every service readiness response, all four seeded logins, and the live development simulator CLI. Preserved the old workspace database under `dispatch_before_rebuild`.
+- Verified the running dispatcher filters, the stored offer ranking breakdown, unmatched notification, and audit filters.
+- The final gate passed lint, typecheck, web build, and all 102 tests. The recorded 20-run matrix passed with zero violations, worst per-run p95 of 649.7 ms, and slowest chaos replacement offer of 56.199 seconds. The handoff audit records each criterion and the supporting evidence.

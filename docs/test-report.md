@@ -1,9 +1,9 @@
 # Verification report
 
-Generated from native-service test output on 2026-12-01T16:44:44.672Z.
+Generated from native-service test output on 2026-12-01T16:48:50.914Z.
 Platform linux 6.18.64 (x64). Node v24.22.3. PostgreSQL 17.12 (Debian 17.12-0+deb13u1), PostGIS 3.5.2. Redis 7.0.15.
 
-Full suite **passed** with 101 passed and 0 failed of 101 tests.
+Full suite **passed** with 102 passed and 0 failed of 102 tests.
 Load matrix **passed** with 20 distinct seed/mode pairs and 0 failing runs.
 
 ## Test suites
@@ -15,7 +15,7 @@ Load matrix **passed** with 20 distinct seed/mode pairs and 0 failing runs.
 | offline-sms.test.ts | 4 | 0 | passed |
 | presence.test.ts | 3 | 0 | passed |
 | rbac.test.ts | 52 | 0 | passed |
-| reconnect.test.ts | 4 | 0 | passed |
+| reconnect.test.ts | 5 | 0 | passed |
 | scaffold.test.ts | 7 | 0 | passed |
 | simulator.test.ts | 2 | 0 | passed |
 | web.test.ts | 1 | 0 | passed |
@@ -30,8 +30,8 @@ Load matrix **passed** with 20 distinct seed/mode pairs and 0 failing runs.
 - f: 100 iterations of duplicate accept with the same key · passed
 - RBAC matrix · 44 of 44 role/resource cells passed.
 - WebSocket replay · 0 gaps and 0 duplicates across the forced reconnect trace.
-- Default offline timing trace · `{"scenario":"default-offline-deadline","msFromDisconnect":56057,"msFromHeartbeat":56039}`
-- Requester browser delivery trace · `{"scenario":"requester-live-delivery","milliseconds":34}`
+- Default offline timing trace · `{"scenario":"default-offline-deadline","msFromDisconnect":56061,"msFromHeartbeat":56045}`
+- Requester browser delivery trace · `{"scenario":"requester-live-delivery","milliseconds":67}`
 
 ## Load results
 

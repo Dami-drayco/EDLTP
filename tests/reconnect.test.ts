@@ -182,7 +182,10 @@ it("resumes over real sockets without any gaps and drops duplicate Redis publica
   await until(() => observed.events.length === 5);
   const replay = await readReplay(db.pool, channel(), 3, 10);
   for (const item of replay)
-    await db.redis.publish(relayTopic, JSON.stringify(item));
+    await db.redis.publish(
+      relayTopic(db.redis.options.db),
+      JSON.stringify(item),
+    );
   await append(1);
   await relayOutbox(db.pool, db.redis);
   await until(() => observed.events.length === 6);
@@ -211,7 +214,10 @@ it("requires a real REST snapshot when the replay window is exceeded", async () 
   expect(observed.events).toEqual([]);
   await append(1);
   for (const event of await readReplay(db.pool, channel(), 513, 10)) {
-    await db.redis.publish(relayTopic, JSON.stringify(event));
+    await db.redis.publish(
+      relayTopic(db.redis.options.db),
+      JSON.stringify(event),
+    );
   }
   await until(() => observed.events.length === 1);
   expect(observed.events[0]?.seq).toBe(514);
@@ -254,3 +260,9 @@ it("refreshes authentication after a live socket access token expires", async ()
   expect(tickets).toBe(2);
   expect(observed.errors).toEqual([]);
 }, 10000);
+
+it("separates native development and test Pub/Sub topics", () => {
+  expect(relayTopic(0)).toBe("edltp:events:0");
+  expect(relayTopic(1)).toBe("edltp:events:1");
+  expect(relayTopic(0)).not.toBe(relayTopic(1));
+});

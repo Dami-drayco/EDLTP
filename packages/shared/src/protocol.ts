@@ -41,5 +41,6 @@ export const acknowledgement = z.object({
   ch: channelSchema,
   seq,
 });
-export const relayTopic = "edltp:events";
+// Redis Pub/Sub topics are global across logical databases.
+export const relayTopic = (database = 0) => `edltp:events:${database}`;
 export const replayLimit = 512;

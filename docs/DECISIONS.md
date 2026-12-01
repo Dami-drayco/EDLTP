@@ -21,3 +21,7 @@ Incident feeds use `incidents.event_seq` and replay directly from incident event
 Section 12 starts reassignment after 60 seconds without a heartbeat and runs the watchdog every two seconds. The acceptance criterion requires a replacement assignment within 60 seconds of disconnect. If the socket drops immediately after its last heartbeat, the watchdog cannot begin the reassignment before that deadline, and the matching queue still needs time to issue a replacement offer.
 
 Decision: start offline reassignment after 55 seconds of silence, leaving five seconds for the two-second watchdog interval and the matching and delivery path. Keep the 15-second degraded and 30-second check-in thresholds. The user approved this change. The 60-second end-to-end acceptance limit still applies.
+
+## Redis Pub/Sub isolation
+
+Redis Pub/Sub is global even when command keys use different logical databases. Qualify event topics by the selected logical database so local development and test gateways cannot receive one another's events. The test suite verifies both topic identities and real replay on DB 1.
