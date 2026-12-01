@@ -392,7 +392,7 @@ Seed `incident_types` with at least: medical\_cardiac (ambulance, requires oxyge
 | over 15 s | degraded | Mark conn\_state degraded; excluded from new matching |
 | over 15 s with a pending offer | degraded | Send SMS with signed accept/decline link immediately; offer window continues |
 | over 30 s while on an incident | degraded | Send SMS check-in; notify dispatcher |
-| over 60 s while on an incident | disconnected | Mark assignment failed\_offline, set responder offline, notify requester (“finding another unit”), re-run matching excluding this unit |
+| 55 s or more while on an incident | disconnected | Mark assignment failed\_offline, set responder offline, notify requester (“finding another unit”), re-run matching excluding this unit |
 | heartbeat returns | connected | Resume channels via replay; if the incident was already reassigned, tell the responder to stand down |
 
 All thresholds are environment variables. Make the watchdog idempotent so it can run on several workers.
@@ -575,7 +575,7 @@ Phase 4. Read PRD section 11 carefully. In apps/gateway implement the ws server:
 **Phase 5: Offline detection and SMS fallback**
 
 ```
-Phase 5. Read PRD section 12. In apps/worker implement the presence watchdog that runs every 2 seconds and is safe to run on multiple workers: mark degraded after 15 seconds of silence; send an SMS immediately if a pending offer exists; send a check-in SMS after 30 seconds on an incident; after 60 seconds on an incident mark the assignment failed_offline, set the responder offline, notify the requester and dispatchers, and rematch excluding that unit. Handle the responder returning (stand down if already reassigned). Implement apps/sms-sim as a separate HTTP service that accepts send requests, stores messages, and serves GET /sms/outbox. Implement single-use signed accept and decline links (32 random bytes, hash stored, expires with the offer) at GET and POST /sms/r/:token that call the same accept and decline commands as the app. Add tests: heartbeat stops mid-incident then SMS then reassignment within 60 seconds; reused token is rejected; expired token is rejected.
+Phase 5. Read PRD section 12. In apps/worker implement the presence watchdog that runs every 2 seconds and is safe to run on multiple workers: mark degraded after 15 seconds of silence; send an SMS immediately if a pending offer exists; send a check-in SMS after 30 seconds on an incident; after 55 seconds on an incident mark the assignment failed_offline, set the responder offline, notify the requester and dispatchers, and rematch excluding that unit. Handle the responder returning (stand down if already reassigned). Implement apps/sms-sim as a separate HTTP service that accepts send requests, stores messages, and serves GET /sms/outbox. Implement single-use signed accept and decline links (32 random bytes, hash stored, expires with the offer) at GET and POST /sms/r/:token that call the same accept and decline commands as the app. Add tests: heartbeat stops mid-incident then SMS then reassignment within 60 seconds; reused token is rejected; expired token is rejected.
 ```
 
 **Phase 6: Web apps (requester, responder, dispatcher)**

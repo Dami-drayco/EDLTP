@@ -8,6 +8,7 @@ export function connect(config: Config, mode: "development" | "test") {
     connectionString: test ? config.TEST_DATABASE_URL : config.DATABASE_URL,
     connectionTimeoutMillis: 2000,
     statement_timeout: 2000,
+    options: "-c jit=off",
   });
   const redis = new Redis(test ? config.TEST_REDIS_URL : config.REDIS_URL, {
     connectTimeout: 2000,

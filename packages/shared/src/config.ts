@@ -33,7 +33,7 @@ const schemas = z
     HEARTBEAT_INTERVAL_SECONDS: integer.default(5),
     HEARTBEAT_DEGRADED_SECONDS: integer.default(15),
     HEARTBEAT_CHECK_IN_SECONDS: integer.default(30),
-    HEARTBEAT_OFFLINE_SECONDS: integer.default(60),
+    HEARTBEAT_OFFLINE_SECONDS: integer.default(55),
     WATCHDOG_INTERVAL_SECONDS: integer.default(2),
     MATCH_CONCURRENCY: integer.default(8),
     HOST: z.string().min(1).default("127.0.0.1"),

@@ -1,3 +1,6 @@
-import { serve } from "../../../packages/shared/src/service.js";
+import { loadConfig } from "../../../packages/shared/src/config.js";
+import { listen } from "../../../packages/shared/src/service.js";
+import { buildSms } from "./app.js";
 
-await serve("sms-sim", "SMS_SIM_PORT");
+const config = loadConfig();
+await listen(buildSms(config, "development"), config.HOST, config.SMS_SIM_PORT);

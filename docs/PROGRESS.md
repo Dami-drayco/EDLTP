@@ -39,3 +39,10 @@ Use `.env.example` as the template, set the native service connection URLs and s
 - Added the PostgreSQL outbox relay and Redis fan-out. Real integration tests forced disconnect, duplicate publication, auth expiry, forbidden subscription, and replay-window overflow.
 - `pnpm lint && pnpm typecheck && pnpm test` passed with 42 tests in 31.25 seconds. The reconnect test observed sequences 1 through 6 once each after disconnect and replay.
 - Added live GPS fan-out and ten-second breadcrumb downsampling. Phase 5 adds watchdog recovery and the simulated SMS service.
+
+## Phase 5 — Complete
+
+- Implemented the durable watchdog, simulated SMS delivery, signed single-use offer links, check-in messages, and automatic rematch.
+- Applied the approved 55-second threshold. Degradation stays at 15 seconds, check-in at 30 seconds, and the watchdog interval at two seconds.
+- Lint and typecheck passed. All 46 tests passed on native PostgreSQL and Redis, including the real socket test requiring a replacement offer within 60 seconds of disconnect.
+- Disabled per-connection PostgreSQL JIT for short dispatch queries after the PostgreSQL 16 CI spatial test timed out. The production query and its test assertions were preserved.

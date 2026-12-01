@@ -1,3 +1,4 @@
+import { listSms } from "../../../packages/db/src/sms.js";
 import { registerSnapshots } from "./snapshots.js";
 import { registerIncidents } from "./incidents.js";
 import { CommandFailure } from "../../../packages/db/src/dispatch.js";
@@ -172,6 +173,21 @@ export function buildApi(config: Config, mode: "development" | "test") {
       });
       return { entries: rows };
     });
+  });
+  app.get("/sms/outbox", async (request) => {
+    const { actor } = await authenticate(request, config.JWT_SECRET);
+    allowRole(actor, "dispatcher", "admin");
+    const messages = await listSms(db.pool, config.SMS_SIGNING_SECRET);
+    await transaction(db.pool, (client) =>
+      audit(client, {
+        actor,
+        action: "sms.list",
+        entity: "sms",
+        id: actor.id,
+        correlationId: request.id,
+      }),
+    );
+    return { messages };
   });
   registerResponders(app, db.pool, config.JWT_SECRET);
   registerIncidents(app, db.pool, config, queue);

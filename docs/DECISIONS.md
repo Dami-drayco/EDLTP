@@ -15,3 +15,9 @@ Offer idempotency keys use a separate durable relation so that a retry can repla
 ## Channel sequencing
 
 Incident feeds use `incidents.event_seq` and replay directly from incident events. Responder and dispatcher feeds aggregate events from multiple incidents, so the relay allocates a durable separate cursor per aggregate channel. An advisory session lock protects relay order while Redis publication runs outside an open SQL transaction. Retrying a relay reuses the durable cursor. The dispatcher loads a scoped snapshot before replay on each connection.
+
+## Approved offline recovery deadline
+
+Section 12 starts reassignment after 60 seconds without a heartbeat and runs the watchdog every two seconds. The acceptance criterion requires a replacement assignment within 60 seconds of disconnect. If the socket drops immediately after its last heartbeat, the watchdog cannot begin the reassignment before that deadline, and the matching queue still needs time to issue a replacement offer.
+
+Decision: start offline reassignment after 55 seconds of silence, leaving five seconds for the two-second watchdog interval and the matching and delivery path. Keep the 15-second degraded and 30-second check-in thresholds. The user approved this change. The 60-second end-to-end acceptance limit still applies.

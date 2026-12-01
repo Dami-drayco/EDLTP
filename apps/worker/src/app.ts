@@ -1,3 +1,5 @@
+import { inspectPresence } from "../../../packages/db/src/watchdog.js";
+import { smsRequestSignature } from "../../../packages/shared/src/sms.js";
 import { relayOutbox } from "../../../packages/db/src/outbox.js";
 import { Worker } from "bullmq";
 import type { Config } from "../../../packages/shared/src/config.js";
@@ -91,8 +93,49 @@ export function buildWorker(config: Config, mode: "development" | "test") {
       ...offers.rows.map((row) => pendingJobs.expire(row.id, row.expires_at)),
     ]);
   });
+
+  const stopWatchdog = schedule(
+    "Presence watchdog failed",
+    config.WATCHDOG_INTERVAL_SECONDS * 1000,
+    async () => {
+      await inspectPresence(db.pool, config);
+    },
+  );
+  const stopSms = schedule("Simulated SMS delivery failed", 250, async () => {
+    await db.pool.query(
+      "UPDATE sms_outbox SET status='expired' WHERE status IN ('queued','sent') AND expires_at<=clock_timestamp()",
+    );
+    const { rows } = await db.pool.query<{ id: string }>(
+      "SELECT id FROM sms_outbox WHERE status='queued' ORDER BY created_at LIMIT 20",
+    );
+    for (const { id } of rows) {
+      const response = await fetch(
+        `http://127.0.0.1:${config.SMS_SIM_PORT}/sms/send`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-sms-signature": smsRequestSignature(
+              config.SMS_SIGNING_SECRET,
+              id,
+            ),
+          },
+          body: JSON.stringify({ id }),
+          signal: AbortSignal.timeout(1500),
+        },
+      );
+      if (!response.ok)
+        throw new Error(`Simulated SMS transport returned ${response.status}`);
+    }
+  });
   app.addHook("preClose", async () => {
-    await Promise.all([stopFlush(), stopRecovery(), stopRelay()]);
+    await Promise.all([
+      stopFlush(),
+      stopRecovery(),
+      stopRelay(),
+      stopWatchdog(),
+      stopSms(),
+    ]);
     await worker.close();
     await pendingJobs.queue.close();
   });

@@ -15,7 +15,10 @@ export function createService(
   const app = Fastify({
     logger,
     genReqId: () => randomUUID(),
-    logController: new LogController({ requestIdLogLabel: "correlationId" }),
+    logController: new LogController({
+      requestIdLogLabel: "correlationId",
+      disableRequestLogging: (request) => request.url.startsWith("/sms/r/"),
+    }),
   });
   connections.redis.on("error", (err: Error) =>
     app.log.warn({ err }, "Redis connection failed"),

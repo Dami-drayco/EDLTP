@@ -48,7 +48,7 @@ const conflict = (state: unknown) =>
     state,
   );
 
-async function lockIncident(client: PoolClient, id: string) {
+export async function lockIncident(client: PoolClient, id: string) {
   const { rows } = await client.query<Incident>(
     "SELECT * FROM incidents WHERE id=$1 FOR UPDATE",
     [id],
@@ -94,7 +94,7 @@ export async function event(
   });
 }
 
-async function incidentState(
+export async function incidentState(
   client: PoolClient,
   row: Incident,
   next: IncidentStatus,
@@ -359,83 +359,93 @@ async function release(
   if (!result.rowCount) throw conflict(from);
 }
 
-async function changeOffer(
+export async function changeOfferInTransaction(
+  client: PoolClient,
+  id: string,
+  mode: "accepted" | "declined" | "timed_out",
+  ctx: Context,
+  key?: string,
+) {
+  const initial = await getAssignment(client, id);
+  const row = await lockIncident(client, initial.incident_id);
+  const assignment = await getAssignment(client, id);
+  if (
+    ctx.actor &&
+    !(await unitBelongs(client, assignment.responder_id, ctx.actor.id))
+  )
+    throw missing();
+  if (ctx.actor && key) {
+    const inserted = await client.query(
+      "INSERT INTO offer_idempotency VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+      [ctx.actor.id, key, id, mode],
+    );
+    if (!inserted.rowCount) {
+      const {
+        rows: [saved],
+      } = await client.query<{ assignment_id: string; action: string }>(
+        "SELECT assignment_id,action FROM offer_idempotency WHERE actor_id=$1 AND key=$2",
+        [ctx.actor.id, key],
+      );
+      if (!saved || saved.assignment_id !== id || saved.action !== mode)
+        throw conflict(assignment.status);
+      return {
+        assignmentId: id,
+        incidentId: row.id,
+        status: mode,
+        replayed: true,
+      };
+    }
+  }
+  const updated = await client.query<Assignment>(
+    `UPDATE assignments SET status=$2::assignment_status,responded_at=clock_timestamp(),decline_reason=$3
+       WHERE id=$1 AND status='offered' AND
+       CASE WHEN $2::assignment_status='timed_out' THEN expires_at<=clock_timestamp() ELSE expires_at>clock_timestamp() END
+       RETURNING *`,
+    [id, mode, ctx.reason],
+  );
+  if (!updated.rowCount) throw conflict(assignment.status);
+  if (row.status !== "offered" || row.current_assignment_id !== id)
+    throw conflict(row.status);
+  if (mode === "accepted") {
+    const unit = await client.query(
+      "UPDATE responders SET status='busy',version=version+1 WHERE id=$1 AND status='reserved' RETURNING id",
+      [assignment.responder_id],
+    );
+    if (!unit.rowCount) throw conflict(assignment.status);
+    await incidentState(client, row, "assigned", id);
+  } else {
+    await release(client, assignment.responder_id, "reserved");
+    await incidentState(client, row, "matching", null);
+  }
+  await event(
+    client,
+    row.id,
+    `assignment.${mode}`,
+    {
+      assignmentId: id,
+      responderId: assignment.responder_id,
+      status: row.status,
+    },
+    ctx,
+  );
+  return {
+    assignmentId: id,
+    incidentId: row.id,
+    status: mode,
+    replayed: false,
+  };
+}
+
+function changeOffer(
   pool: Pool,
   id: string,
   mode: "accepted" | "declined" | "timed_out",
   ctx: Context,
   key?: string,
 ) {
-  return transaction(pool, async (client) => {
-    const initial = await getAssignment(client, id);
-    const row = await lockIncident(client, initial.incident_id);
-    const assignment = await getAssignment(client, id);
-    if (
-      ctx.actor &&
-      !(await unitBelongs(client, assignment.responder_id, ctx.actor.id))
-    )
-      throw missing();
-    if (ctx.actor && key) {
-      const inserted = await client.query(
-        "INSERT INTO offer_idempotency VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
-        [ctx.actor.id, key, id, mode],
-      );
-      if (!inserted.rowCount) {
-        const {
-          rows: [saved],
-        } = await client.query<{ assignment_id: string; action: string }>(
-          "SELECT assignment_id,action FROM offer_idempotency WHERE actor_id=$1 AND key=$2",
-          [ctx.actor.id, key],
-        );
-        if (!saved || saved.assignment_id !== id || saved.action !== mode)
-          throw conflict(assignment.status);
-        return {
-          assignmentId: id,
-          incidentId: row.id,
-          status: mode,
-          replayed: true,
-        };
-      }
-    }
-    const updated = await client.query<Assignment>(
-      `UPDATE assignments SET status=$2::assignment_status,responded_at=clock_timestamp(),decline_reason=$3
-       WHERE id=$1 AND status='offered' AND
-       CASE WHEN $2::assignment_status='timed_out' THEN expires_at<=clock_timestamp() ELSE expires_at>clock_timestamp() END
-       RETURNING *`,
-      [id, mode, ctx.reason],
-    );
-    if (!updated.rowCount) throw conflict(assignment.status);
-    if (row.status !== "offered" || row.current_assignment_id !== id)
-      throw conflict(row.status);
-    if (mode === "accepted") {
-      const unit = await client.query(
-        "UPDATE responders SET status='busy',version=version+1 WHERE id=$1 AND status='reserved' RETURNING id",
-        [assignment.responder_id],
-      );
-      if (!unit.rowCount) throw conflict(assignment.status);
-      await incidentState(client, row, "assigned", id);
-    } else {
-      await release(client, assignment.responder_id, "reserved");
-      await incidentState(client, row, "matching", null);
-    }
-    await event(
-      client,
-      row.id,
-      `assignment.${mode}`,
-      {
-        assignmentId: id,
-        responderId: assignment.responder_id,
-        status: row.status,
-      },
-      ctx,
-    );
-    return {
-      assignmentId: id,
-      incidentId: row.id,
-      status: mode,
-      replayed: false,
-    };
-  });
+  return transaction(pool, (client) =>
+    changeOfferInTransaction(client, id, mode, ctx, key),
+  );
 }
 export const answerOffer = (
   pool: Pool,
