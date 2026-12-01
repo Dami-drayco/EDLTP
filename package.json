@@ -12,7 +12,9 @@
     "db:migrate": "tsx scripts/db.ts migrate",
     "db:seed": "tsx scripts/db.ts seed",
     "db:reset": "tsx scripts/db.ts reset",
-    "build:web": "vite build apps/web"
+    "build:web": "vite build apps/web",
+    "sim": "tsx tools/simulator/src/index.ts",
+    "sim:test": "tsx scripts/sim-check.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

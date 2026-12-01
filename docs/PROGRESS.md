@@ -53,3 +53,10 @@ Use `.env.example` as the template, set the native service connection URLs and s
 - The three screens use the shared reconnect client and authoritative snapshots. Location updates drive smoothly animated markers, and reconnect reloads the applicable snapshot when replay cannot recover the channel.
 - `pnpm build:web`, lint, typecheck, and all 47 tests passed. The Chromium test completed a requester report, responder acceptance and simulated movement, dispatcher inspection, a gateway disconnect and reconnect, and incident resolution against the real isolated stack.
 - GitHub Actions passed at Phase 5 on Node.js 22 and PostgreSQL 16 after the JIT change.
+
+## Phase 7 — Complete
+
+- Added seeded normal and chaos modes, Poisson and burst arrival, configurable city/bounds and movement speed, real API and WebSocket clients, and a PostgreSQL invariant checker.
+- `pnpm sim:test --responders 200 --incidents 50 --seed 1 --burst --speed 4x` completed with 50 evaluated incidents, zero invariant violations, and p50/p95/p99 decision times of 253/356/368 ms. Nine declines and three timeouts produced 12 reassignments.
+- The first run exposed that a fixed 65-second total simulation window could miss the end of a mission after several offer expirations. The runner now waits for terminal state through a bounded overall retry window. The decision latency limit and invariant assertions are unchanged.
+- Lint, typecheck, and all 49 tests passed after the changes. Phase 6 also passed GitHub Actions on PostgreSQL 16. Next is the ten-seed normal and chaos verification matrix.

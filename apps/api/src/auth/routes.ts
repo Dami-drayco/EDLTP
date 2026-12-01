@@ -1,3 +1,4 @@
+import { validSimulation } from "../../../../packages/shared/src/simulation.js";
 import { hash, verify } from "@node-rs/argon2";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -38,13 +39,23 @@ export async function registerAuth(
   // Equalize password verification for unknown users without storing a usable dummy credential.
   const dummyHash = await hash(opaqueToken());
   const rateLimit = async (request: FastifyRequest) => {
+    const route = request.routeOptions.url ?? "";
+    const local = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.ip);
+    const demo =
+      local &&
+      validSimulation(
+        config.JWT_SECRET,
+        route,
+        request.headers["x-edltp-simulation"],
+      );
+    const scope = demo ? "simulation" : request.ip;
     const result = await redis.eval(
       limitScript,
       1,
-      `auth:limit:${request.ip}:${request.routeOptions.url}`,
+      `auth:limit:${scope}:${route}`,
     );
     if (typeof result !== "number") throw new Error("Invalid rate limit reply");
-    if (result > 30)
+    if (result > (demo ? 1200 : 30))
       throw new ApiError(429, "RATE_LIMITED", "Retry in one minute");
   };
   const response = async (actor: Actor, refreshToken: string) => ({
