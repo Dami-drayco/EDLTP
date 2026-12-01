@@ -25,3 +25,10 @@ Use `.env.example` as the template, set the native service connection URLs and s
 - Added PostGIS ring search and typed candidate selection. `WRITE_SPATIAL_PLAN=1 pnpm test` regenerated `docs/spatial-query.md` with real 20,000-unit plans. PostgreSQL used GiST for candidate lookup and used a KNN index scan for the larger rings.
 - `pnpm lint && pnpm typecheck && pnpm test` passed with 29 tests. The new gateway test used a real socket, PostgreSQL `dispatch_test`, and Redis DB 1.
 - Matching and assignment commands are the next phase. Full subscriptions and replay remain Phase 4.
+
+## Phase 3 — Complete
+
+- Implemented ranked PostGIS matching with the two sets of weights, conditional SQL claims, persisted deadlines, idempotent create and offer commands, and audited incident, offer, and mission transitions.
+- Added BullMQ severity priority and delayed offer jobs. The worker also scans PostgreSQL for committed work to recover missed queue entries and replay due timeouts safely.
+- `pnpm lint && pnpm typecheck && pnpm test` passed with 38 tests in 33.08 seconds. The six race scenarios ran 100 iterations each. The real API and BullMQ integration test verified one incident for duplicate submissions, expiry, and a second offer to a different unit.
+- Disconnect-versus-accept exercises the SQL and Redis presence race. Watchdog-driven failure and reassignment are Phase 5.

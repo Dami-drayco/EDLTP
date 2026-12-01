@@ -1,3 +1,6 @@
+import { registerIncidents } from "./incidents.js";
+import { CommandFailure } from "../../../packages/db/src/dispatch.js";
+import { jobs } from "../../../packages/db/src/jobs.js";
 import { registerResponders } from "./responders.js";
 import { z } from "zod";
 import type { Config } from "../../../packages/shared/src/config.js";
@@ -36,8 +39,27 @@ const auditFilters = z.object({
 
 export function buildApi(config: Config, mode: "development" | "test") {
   const db = connect(config, mode);
+  const queue = jobs(
+    mode === "test" ? config.TEST_REDIS_URL : config.REDIS_URL,
+  );
   const app = createService("api", config, mode, db);
+  queue.queue.on("error", (err) =>
+    app.log.warn({ err }, "Dispatch queue error"),
+  );
+  app.addHook("onClose", async () => {
+    await queue.queue.close();
+  });
   app.setErrorHandler((error, request, reply) => {
+    if (error instanceof CommandFailure)
+      return reply
+        .code(error.statusCode)
+        .send({
+          error: {
+            code: error.code,
+            message: error.message,
+            currentState: error.currentState,
+          },
+        });
     if (error instanceof ApiError)
       return reply
         .code(error.statusCode)
@@ -132,5 +154,6 @@ export function buildApi(config: Config, mode: "development" | "test") {
     });
   });
   registerResponders(app, db.pool, config.JWT_SECRET);
+  registerIncidents(app, db.pool, config, queue);
   return app;
 }

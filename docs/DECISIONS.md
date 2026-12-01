@@ -7,3 +7,7 @@ The uploaded PRD is preserved verbatim. It has a section 5 and no section 5.1. I
 ## Authentication and access
 
 Access JWTs use HS256 with a configured secret. Rotation uses a transactional delete and insert of SHA-256 refresh token digests. The PRD names a role priority ambiguity between the headline channel rules and the matrix; the more specific section 13 matrix controls authorization. Precise incident coordinates and notes are redacted from offers and previously assigned responders. Demo users use reserved .test addresses and a configured demo password.
+
+## Assignment commands
+
+Offer idempotency keys use a separate durable relation so that a retry can replay its successful action even when the assignment advances. Unmatched scheduling fields persist the next retry and escalation time in PostgreSQL. No preferred capabilities yields a zero capability component. Administrative force assignment uses an offer and requires the responder version shown in the dispatcher list.

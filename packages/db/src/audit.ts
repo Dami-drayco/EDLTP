@@ -4,7 +4,7 @@ import type { Actor } from "../../shared/src/auth.js";
 export async function audit(
   client: PoolClient,
   entry: {
-    actor: Actor;
+    actor?: Actor;
     action: string;
     entity: string;
     id: string;
@@ -18,8 +18,8 @@ export async function audit(
     `INSERT INTO audit_log (actor_id, actor_role, action, entity_type, entity_id, before, after, ip, correlation_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
     [
-      entry.actor.id,
-      entry.actor.role,
+      entry.actor?.id,
+      entry.actor?.role,
       entry.action,
       entry.entity,
       entry.id,
