@@ -53,13 +53,33 @@ const schemas = z
     "Heartbeat thresholds must increase",
   );
 
+const defaults: Record<string, string> = {
+  DATABASE_URL: "postgresql://edltp:edltp@127.0.0.1:5432/dispatch",
+  TEST_DATABASE_URL: "postgresql://edltp:edltp@127.0.0.1:5432/dispatch_test",
+  REDIS_URL: "redis://127.0.0.1:6379/0",
+  TEST_REDIS_URL: "redis://127.0.0.1:6379/1",
+  DEMO_PASSWORD: "example-demo-only",
+  JWT_SECRET: "edltp-local-simulation-jwt-secret-32chars",
+  SMS_SIGNING_SECRET: "edltp-local-simulation-sms-secret-32chars",
+  HOST: "0.0.0.0",
+  API_PORT: "3000",
+  GATEWAY_PORT: "3000",
+  SMS_SIM_PORT: "3000",
+  WORKER_PORT: "3000",
+  WEB_PORT: "3000",
+};
+
 export function parseConfig(env: NodeJS.ProcessEnv) {
   return schemas.parse(env);
 }
 
 export function loadConfig() {
   if (existsSync(envPath)) process.loadEnvFile(envPath);
-  return parseConfig(process.env);
+  const merged: NodeJS.ProcessEnv = { ...defaults };
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v !== undefined && v !== "") merged[k] = v;
+  }
+  return parseConfig(merged);
 }
 
 export type Config = ReturnType<typeof loadConfig>;

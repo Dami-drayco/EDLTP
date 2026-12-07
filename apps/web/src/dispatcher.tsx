@@ -157,38 +157,42 @@ export function Dispatcher({
           <h1>Command center</h1>
           <p className="muted">Monitor incidents and field units.</p>
         </div>
-        <span className={`pill ${socket.state}`}>{title(socket.state)}</span>
+        <span className={`status-label ${socket.state}`}>
+          {title(socket.state)}
+        </span>
       </div>
       <div className="metrics">
         <div>
-          <strong>{incidents.length}</strong>Active incidents
+          <strong>{incidents.length}</strong>
+          <span>Active incidents</span>
         </div>
         <div>
           <strong>
             {units.filter((row) => row.status === "available").length}
           </strong>
-          Available units
+          <span>Available units</span>
         </div>
         <div>
           <strong>
             {incidents.filter((row) => row.status === "unmatched").length}
           </strong>
-          Unmatched
+          <span>Unmatched</span>
         </div>
         <div>
           <strong>
             {view.value?.averageAssignmentSeconds?.toFixed(2) ?? "—"}
           </strong>
-          Avg. assignment (s)
+          <span>Avg. assignment (s)</span>
         </div>
       </div>
-      <nav aria-label="Dispatcher views" className="row tabs">
+      <nav aria-label="Dispatcher views" className="tabs">
         {[
           ["incidents", "Incidents"],
           ["audit", "Audit log"],
           ["sms", "SMS outbox"],
         ].map(([id, name]) => (
           <button
+            type="button"
             key={id}
             aria-pressed={tab === id}
             onClick={() => setTab(id ?? "incidents")}
@@ -204,7 +208,10 @@ export function Dispatcher({
           </section>
           <div className="stack">
             <section className="panel">
-              <h2>Incident queue</h2>
+              <div className="panel-header">
+                <h2>Incident queue</h2>
+                <span className="muted mono">{filtered.length}</span>
+              </div>
               <div className="filters">
                 <label>
                   Status
@@ -256,62 +263,86 @@ export function Dispatcher({
                   {view.value ? "No incidents match." : "Loading incidents…"}
                 </p>
               ) : (
-                filtered.map((row) => (
-                  <button
-                    className="queue-item"
-                    key={row.id}
-                    aria-pressed={selected === row.id}
-                    onClick={() => {
-                      setSelected(row.id);
-                      setTarget("");
-                      setReason("");
-                    }}
-                  >
-                    <strong>{title(row.type_code)}</strong>
-                    <span>
-                      {title(row.status)} · S{row.severity}
-                    </span>
-                  </button>
-                ))
+                <div className="queue-list">
+                  {filtered.map((row) => (
+                    <button
+                      type="button"
+                      className="queue-item"
+                      key={row.id}
+                      aria-pressed={selected === row.id}
+                      onClick={() => {
+                        setSelected(row.id);
+                        setTarget("");
+                        setReason("");
+                      }}
+                    >
+                      <strong>{title(row.type_code)}</strong>
+                      <span>
+                        {title(row.status)} · S{row.severity}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               )}
             </section>
             {selected && (
               <section className="panel">
-                <h2>Incident detail</h2>
+                <div className="panel-header">
+                  <h2>Incident detail</h2>
+                  {current && (
+                    <span className="muted">{title(current.status)}</span>
+                  )}
+                </div>
                 {!current ? (
                   <p>Loading incident…</p>
                 ) : (
                   <>
-                    <p>
-                      <strong>{title(current.typeCode)}</strong> ·{" "}
-                      {title(current.status)}
-                    </p>
+                    <div className="meta-line">
+                      <strong>{title(current.typeCode)}</strong>
+                      <span aria-hidden="true">·</span>
+                      <span className="mono">S{current.severity}</span>
+                    </div>
                     <ol className="timeline">
                       {current.history.map((event) => (
-                        <li key={event.seq}>{title(event.type)}</li>
+                        <li key={event.seq}>
+                          <span>{title(event.type)}</span>
+                          <time>
+                            {new Date(event.created_at).toLocaleTimeString()}
+                          </time>
+                        </li>
                       ))}
                     </ol>
-                    <h3>Assignment history</h3>
-                    {current.assignments?.length ? (
-                      current.assignments.map((a) => (
-                        <details key={a.id}>
-                          <summary>
-                            {a.unit_code} · {title(a.status)}{" "}
-                            {a.score && `· Score ${a.score}`}
-                          </summary>
-                          {typeof a.score_breakdown === "object" &&
-                            a.score_breakdown !== null && (
-                              <pre>
-                                {JSON.stringify(a.score_breakdown, null, 2)}
-                              </pre>
-                            )}
-                        </details>
-                      ))
-                    ) : (
-                      <p className="muted">No assignment attempts.</p>
-                    )}
+                    <div className="divider">
+                      <h3>Assignment history</h3>
+                      {current.assignments?.length ? (
+                        <div>
+                          {current.assignments.map((a) => (
+                            <details className="assignment-row" key={a.id}>
+                              <summary>
+                                <span className="mono">{a.unit_code}</span> ·{" "}
+                                {title(a.status)}
+                                {a.score && (
+                                  <span className="mono">
+                                    {" "}
+                                    · Score {a.score}
+                                  </span>
+                                )}
+                              </summary>
+                              {typeof a.score_breakdown === "object" &&
+                                a.score_breakdown !== null && (
+                                  <pre>
+                                    {JSON.stringify(a.score_breakdown, null, 2)}
+                                  </pre>
+                                )}
+                            </details>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="muted">No assignment attempts.</p>
+                      )}
+                    </div>
                     {!["resolved", "cancelled"].includes(current.status) && (
-                      <>
+                      <div className="divider">
                         <label>
                           Reason
                           <textarea
@@ -343,6 +374,8 @@ export function Dispatcher({
                         <div className="row">
                           {current.status === "on_scene" && (
                             <button
+                              type="button"
+                              className="primary"
                               disabled={!reason.trim()}
                               onClick={() => void resolveIncident()}
                             >
@@ -353,7 +386,9 @@ export function Dispatcher({
                             ["force-assign", "reassign", "cancel"] as const
                           ).map((action) => (
                             <button
+                              type="button"
                               key={action}
+                              className={action === "cancel" ? "danger" : ""}
                               disabled={
                                 !reason.trim() ||
                                 (action === "force-assign" && !target)
@@ -364,7 +399,7 @@ export function Dispatcher({
                             </button>
                           ))}
                         </div>
-                      </>
+                      </div>
                     )}
                   </>
                 )}
@@ -375,15 +410,22 @@ export function Dispatcher({
       )}
       {tab === "audit" && (
         <section className="panel">
-          <h2>Audit log</h2>
+          <div className="panel-header">
+            <h2>Audit log</h2>
+            <span className="muted mono">
+              {history.value?.entries.length ?? 0} entries
+            </span>
+          </div>
           {history.value?.entries.length ? (
-            history.value.entries.map((row) => (
-              <div className="list-row" key={row.id}>
-                <strong>{title(row.action)}</strong>
-                <span>{title(row.entity_type)}</span>
-                <time>{new Date(row.created_at).toLocaleString()}</time>
-              </div>
-            ))
+            <div>
+              {history.value.entries.map((row) => (
+                <div className="list-row" key={row.id}>
+                  <strong>{title(row.action)}</strong>
+                  <span className="muted">{title(row.entity_type)}</span>
+                  <time>{new Date(row.created_at).toLocaleString()}</time>
+                </div>
+              ))}
+            </div>
           ) : (
             <p className="muted">
               {history.value ? "No audit events." : "Loading audit log…"}
@@ -393,25 +435,43 @@ export function Dispatcher({
       )}
       {tab === "sms" && (
         <section className="panel">
-          <h2>Simulated SMS outbox</h2>
+          <div className="panel-header">
+            <h2>Simulated SMS outbox</h2>
+            <span className="muted mono">
+              {messages.value?.messages.length ?? 0} messages
+            </span>
+          </div>
           {messages.value?.messages.length ? (
-            messages.value.messages.map((row) => {
-              const link = row.body.match(
-                /http:\/\/127\.0\.0\.1:\d+\/sms\/r\/[\w.-]+/,
-              )?.[0];
-              return (
-                <div className="list-row" key={row.id}>
-                  <span className="pill">{title(row.status)}</span>
-                  <span>{link ? row.body.replace(link, "") : row.body}</span>
-                  {link && (
-                    <a href={link} target="_blank" rel="noreferrer">
-                      Open simulated offer
-                    </a>
-                  )}
-                  <time>{new Date(row.created_at).toLocaleTimeString()}</time>
-                </div>
-              );
-            })
+            <div>
+              {messages.value.messages.map((row) => {
+                const match = row.body.match(
+                  /(?:http:\/\/127\.0\.0\.1:\d+)?(\/sms\/r\/[\w.-]+)/,
+                );
+                const full = match?.[0];
+                const link = match?.[1];
+                return (
+                  <div className="sms-row" key={row.id}>
+                    <div className="meta-line">
+                      <span className="state-text">{title(row.status)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {full ? row.body.replace(full, "") : row.body}
+                      </span>
+                    </div>
+                    <div className="row">
+                      {link && (
+                        <a href={link} target="_blank" rel="noreferrer">
+                          Open simulated offer
+                        </a>
+                      )}
+                      <time>
+                        {new Date(row.created_at).toLocaleTimeString()}
+                      </time>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           ) : (
             <p className="muted">
               {messages.value

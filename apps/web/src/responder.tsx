@@ -11,6 +11,12 @@ import { lagos, LiveMap, type Marker } from "./map.js";
 import { useQuery, useStream } from "./live.js";
 import type { Api } from "./api.js";
 
+function unitTone(status: string) {
+  if (status === "available") return "nominal";
+  if (status === "reserved" || status === "busy") return "warning";
+  return "danger";
+}
+
 export function Responder({
   api,
   report,
@@ -158,9 +164,11 @@ export function Responder({
       <div className="heading">
         <div>
           <h1>Responder terminal</h1>
-          <p className="muted">{unit?.unit_code ?? "Loading unit…"}</p>
+          <p className="muted mono">{unit?.unit_code ?? "Loading unit…"}</p>
         </div>
-        <span className={`pill ${socket.state}`}>{title(socket.state)}</span>
+        <span className={`status-label ${socket.state}`}>
+          {title(socket.state)}
+        </span>
       </div>
       <div className="layout">
         <section className="map-frame">
@@ -171,60 +179,89 @@ export function Responder({
         </section>
         <div className="stack">
           <section className="panel">
-            <h2>Duty status</h2>
+            <div className="panel-header">
+              <h2>Duty status</h2>
+              {unit && (
+                <span className={`state-text ${unitTone(unit.status)}`}>
+                  {title(unit.status)}
+                </span>
+              )}
+            </div>
             {unit && (
               <>
-                <span className="pill">{title(unit.status)}</span>
-                <button
-                  disabled={!["available", "offline"].includes(unit.status)}
-                  onClick={() =>
-                    void act(
-                      "/responders/me/availability",
-                      { available: unit.status === "offline" },
-                      "PUT",
-                    )
-                  }
-                >
-                  {unit.status === "offline" ? "Go on duty" : "Go off duty"}
-                </button>
-                <button onClick={locate}>Use GPS</button>
+                <div className="row">
+                  <button
+                    type="button"
+                    className={unit.status === "offline" ? "primary" : ""}
+                    disabled={!["available", "offline"].includes(unit.status)}
+                    onClick={() =>
+                      void act(
+                        "/responders/me/availability",
+                        { available: unit.status === "offline" },
+                        "PUT",
+                      )
+                    }
+                  >
+                    {unit.status === "offline" ? "Go on duty" : "Go off duty"}
+                  </button>
+                  <button type="button" onClick={locate}>
+                    Use GPS
+                  </button>
+                </div>
                 <label className="toggle">
                   <input
                     type="checkbox"
                     checked={simulate}
                     onChange={(e) => setSimulate(e.target.checked)}
-                  />{" "}
-                  Simulate movement
+                  />
+                  <span>Simulate movement</span>
                 </label>
               </>
             )}
           </section>
           <section className="panel">
-            <h2>
-              {assignment?.status === "offered"
-                ? "Incoming offer"
-                : "Active mission"}
-            </h2>
+            <div className="panel-header">
+              <h2>
+                {assignment?.status === "offered"
+                  ? "Incoming offer"
+                  : "Active mission"}
+              </h2>
+              {assignment && assignment.status !== "offered" && (
+                <span className="state-text nominal">
+                  {title(assignment.status)}
+                </span>
+              )}
+            </div>
             {!assignment ? (
               <p className="muted">
                 {unit ? "No active assignment." : "Loading assignment…"}
               </p>
             ) : (
               <>
-                <strong>{title(assignment.type_code)}</strong>
-                {assignment.distance_m && (
-                  <p className="muted">
-                    {(Number(assignment.distance_m) / 1000).toFixed(1)} km away
-                  </p>
-                )}
+                <div className="meta-line">
+                  <strong>{title(assignment.type_code)}</strong>
+                  {assignment.distance_m && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular">
+                        {(Number(assignment.distance_m) / 1000).toFixed(1)} km
+                        away
+                      </span>
+                    </>
+                  )}
+                </div>
                 {assignment.status === "offered" ? (
                   <>
-                    <div className="countdown" role="timer">
-                      {seconds} s
+                    <div className="countdown-box">
+                      <span className="muted">Offer window</span>
+                      <div className="countdown" role="timer">
+                        {seconds} s
+                      </div>
                     </div>
                     <div className="row">
                       {["accept", "decline"].map((action) => (
                         <button
+                          type="button"
                           key={action}
                           className={action === "accept" ? "primary" : ""}
                           disabled={!seconds}
@@ -243,21 +280,19 @@ export function Responder({
                     </div>
                   </>
                 ) : (
-                  <>
-                    <span className="pill">{title(assignment.status)}</span>
-                    {next && (
-                      <button
-                        className="primary"
-                        onClick={() =>
-                          void act(`/assignments/${assignment.id}/status`, {
-                            status: next,
-                          })
-                        }
-                      >
-                        {title(next)}
-                      </button>
-                    )}
-                  </>
+                  next && (
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() =>
+                        void act(`/assignments/${assignment.id}/status`, {
+                          status: next,
+                        })
+                      }
+                    >
+                      {title(next)}
+                    </button>
+                  )
                 )}
               </>
             )}

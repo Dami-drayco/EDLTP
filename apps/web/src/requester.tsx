@@ -13,6 +13,14 @@ import {
 import type { Api } from "./api.js";
 import { useQuery, useStream } from "./live.js";
 
+function statusTone(status: string) {
+  if (["resolved", "on_scene", "en_route", "assigned"].includes(status))
+    return "nominal";
+  if (["offered", "matching", "unmatched"].includes(status)) return "warning";
+  if (status === "cancelled") return "danger";
+  return "";
+}
+
 export function Requester({
   api,
   report,
@@ -144,7 +152,9 @@ export function Requester({
           <h1>Get help</h1>
           <p className="muted">Report an incident or follow a response.</p>
         </div>
-        <span className={`pill ${socket.state}`}>{title(socket.state)}</span>
+        <span className={`status-label ${socket.state}`}>
+          {title(socket.state)}
+        </span>
       </div>
       <div className="layout">
         <section className="map-frame">
@@ -152,40 +162,59 @@ export function Requester({
         </section>
         <div className="stack">
           <section className="panel">
-            <h2>{current ? "Incident status" : "New emergency"}</h2>
+            <div className="panel-header">
+              <h2>{current ? "Incident status" : "New emergency"}</h2>
+              {current && (
+                <span className={`state-text ${statusTone(current.status)}`}>
+                  {title(current.status)}
+                </span>
+              )}
+            </div>
             {selected && !current && <p role="status">Loading incident…</p>}
             {current ? (
               <>
-                <span className="pill">{title(current.status)}</span>
                 {tracked && (
-                  <p>
-                    <strong>{tracked.unitCode}</strong> · ETA{" "}
-                    {eta === undefined || eta === null
-                      ? "—"
-                      : `${Math.max(0, Math.ceil(eta / 60))} min`}
-                  </p>
+                  <div className="meta-line">
+                    <strong className="mono">{tracked.unitCode}</strong>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular">
+                      ETA{" "}
+                      {eta === undefined || eta === null
+                        ? "—"
+                        : `${Math.max(0, Math.ceil(eta / 60))} min`}
+                    </span>
+                  </div>
                 )}
                 <ol className="timeline">
                   {current.history.map((event) => (
                     <li key={event.seq}>
-                      {title(String(event.data.status ?? event.type))}
+                      <span>{title(String(event.data.status ?? event.type))}</span>
                       <time>
                         {new Date(event.created_at).toLocaleTimeString()}
                       </time>
                     </li>
                   ))}
                 </ol>
-                {active(current.status) && current.status !== "on_scene" && (
-                  <button onClick={() => void cancel()}>Cancel request</button>
-                )}
-                <button
-                  onClick={() => {
-                    setSelected("");
-                    setMoving(undefined);
-                  }}
-                >
-                  New report
-                </button>
+                <div className="row divider">
+                  {active(current.status) && current.status !== "on_scene" && (
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={() => void cancel()}
+                    >
+                      Cancel request
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelected("");
+                      setMoving(undefined);
+                    }}
+                  >
+                    New report
+                  </button>
+                </div>
               </>
             ) : (
               !selected && (
@@ -212,15 +241,18 @@ export function Requester({
                     />
                   </label>
                   <p className="muted">
-                    Choose a point on the map or use your current location.
+                    Select a point on the map or use your current coordinates.
                   </p>
                   <div className="row">
-                    <button onClick={gps}>Use GPS</button>
-                    <span className="muted">
+                    <button type="button" onClick={gps}>
+                      Use GPS
+                    </button>
+                    <span className="muted mono">
                       {pin.lat.toFixed(4)}, {pin.lng.toFixed(4)}
                     </span>
                   </div>
                   <button
+                    type="button"
                     className="primary"
                     disabled={!selectedType || busy}
                     onClick={() => void create()}
@@ -232,13 +264,27 @@ export function Requester({
             )}
           </section>
           <section className="panel">
-            <h2>Your incidents</h2>
+            <div className="panel-header">
+              <h2>Your incidents</h2>
+              <span className="muted mono">
+                {list.value?.incidents.length ?? 0}
+              </span>
+            </div>
             {list.value?.incidents.length ? (
-              list.value.incidents.map((row) => (
-                <button key={row.id} onClick={() => setSelected(row.id)}>
-                  {title(row.type_code)} · {title(row.status)}
-                </button>
-              ))
+              <div className="queue-list">
+                {list.value.incidents.map((row) => (
+                  <button
+                    type="button"
+                    className="queue-item"
+                    aria-pressed={selected === row.id}
+                    key={row.id}
+                    onClick={() => setSelected(row.id)}
+                  >
+                    <strong>{title(row.type_code)}</strong>
+                    <span>{title(row.status)}</span>
+                  </button>
+                ))}
+              </div>
             ) : (
               <p className="muted">
                 {list.value ? "No incidents yet." : "Loading incidents…"}

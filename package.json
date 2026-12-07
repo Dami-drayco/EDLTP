@@ -2,10 +2,11 @@
   "name": "edltp",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.25.0",
   "scripts": {
     "bootstrap": "tsx scripts/bootstrap.ts",
-    "dev": "concurrently --kill-others-on-fail --names api,gateway,worker,sms,web 'tsx --watch apps/api/src/index.ts' 'tsx --watch apps/gateway/src/index.ts' 'tsx --watch apps/worker/src/index.ts' 'tsx --watch apps/sms-sim/src/index.ts' 'vite apps/web'",
+    "dev": "tsx server.ts",
+    "build": "vite build apps/web",
+    "start": "tsx server.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -48,5 +49,10 @@
     "typescript-eslint": "^8.48.0",
     "vite": "^7.3.0",
     "vitest": "^4.0.0"
-  }
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ]
 }

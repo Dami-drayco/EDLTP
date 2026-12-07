@@ -1,0 +1,5 @@
+{
+  "name": "Dispatch Control",
+  "description": "Emergency Dispatch and Live Tracking Platform simulation with requester, responder, and dispatcher workspaces.",
+  "requestFramePermissions": ["geolocation"]
+}

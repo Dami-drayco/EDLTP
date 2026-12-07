@@ -20,6 +20,16 @@ export function queueConnection(url: string) {
   };
 }
 export function jobs(url: string) {
+  if (!process.env.REDIS_URL && !process.env.TEST_REDIS_URL) {
+    return {
+      queue: {
+        on: () => undefined,
+        close: async () => undefined,
+      } as unknown as Queue<JobData>,
+      match: async () => undefined,
+      expire: async () => undefined,
+    };
+  }
   const queue = new Queue<JobData>(queueName, {
     connection: queueConnection(url),
     defaultJobOptions: {

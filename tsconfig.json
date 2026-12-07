@@ -12,6 +12,7 @@
     "noEmit": true
   },
   "include": [
+    "server.ts",
     "apps/**/*.ts",
     "apps/**/*.tsx",
     "packages/**/*.ts",

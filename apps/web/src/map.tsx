@@ -62,11 +62,11 @@ export function LiveMap({
       }
     }
     const colors = {
-      unit: "#2ac9b1",
-      offline: "#8b9aa7",
-      reserved: "#c86a2c",
-      incident: "#d54b5a",
-      pin: "#3577de",
+      unit: "#16a34a",
+      offline: "#64748b",
+      reserved: "#d97706",
+      incident: "#dc2626",
+      pin: "#1e40af",
     };
     for (const row of markers) {
       const color = colors[row.style];
