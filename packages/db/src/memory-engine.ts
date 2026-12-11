@@ -43,6 +43,12 @@ import {
 } from "../../../apps/api/src/auth/tokens.js";
 import { hasCapabilities, radii } from "./candidates.js";
 import { CommandFailure } from "./dispatch.js";
+import {
+  computeRoadRoutes,
+  fetchMapTile,
+  reverseGeocode,
+  searchPlaces,
+} from "./geo.js";
 import { SmsError } from "./sms.js";
 
 type IncidentStatus = keyof typeof machines.incident;
@@ -340,6 +346,11 @@ export class MemoryEngine {
           const kind = kinds[(index - 1) % kinds.length] ?? "ambulance";
           const caps = capabilitySets[kind];
           const responderId = randomUUID();
+          const inIbadan = index > 10;
+          const offset = inIbadan ? index - 10 : index;
+          const baseLat = inIbadan ? 7.385 : 6.45;
+          const baseLng = inIbadan ? 3.895 : 3.39;
+          const step = inIbadan ? 0.004 : 0.001;
           const responder: ResponderRecord = {
             id: responderId,
             user_id: id,
@@ -348,8 +359,8 @@ export class MemoryEngine {
             capabilities: index % 4 === 0 ? caps.slice(0, 1) : [...caps],
             status: "offline",
             conn_state: "disconnected",
-            lat: 6.45 + index * 0.001,
-            lng: 3.39 + index * 0.001,
+            lat: baseLat + offset * step,
+            lng: baseLng + offset * step,
             location_updated_at: new Date(),
             last_seen_at: null,
             last_completed_at: null,
@@ -1351,6 +1362,65 @@ export class MemoryEngine {
             default_severity,
           })),
       };
+    });
+
+    app.get("/geo/search", async (request) => {
+      await authenticate(request, this.config.JWT_SECRET);
+      const { q, lat, lng } = z
+        .object({
+          q: z.string().trim().min(2).max(200),
+          lat: z.coerce.number().min(-90).max(90).optional(),
+          lng: z.coerce.number().min(-180).max(180).optional(),
+        })
+        .parse(request.query);
+      const bias =
+        lat !== undefined && lng !== undefined ? { lat, lng } : undefined;
+      return { results: await searchPlaces(q, bias) };
+    });
+
+    app.get("/geo/reverse", async (request) => {
+      await authenticate(request, this.config.JWT_SECRET);
+      const { lat, lng } = z
+        .object({
+          lat: z.coerce.number().min(-90).max(90),
+          lng: z.coerce.number().min(-180).max(180),
+        })
+        .parse(request.query);
+      return reverseGeocode(lat, lng);
+    });
+
+    app.get("/geo/route", async (request) => {
+      await authenticate(request, this.config.JWT_SECRET);
+      const { fromLat, fromLng, toLat, toLng } = z
+        .object({
+          fromLat: z.coerce.number().min(-90).max(90),
+          fromLng: z.coerce.number().min(-180).max(180),
+          toLat: z.coerce.number().min(-90).max(90),
+          toLng: z.coerce.number().min(-180).max(180),
+        })
+        .parse(request.query);
+      return {
+        routes: await computeRoadRoutes(
+          { lat: fromLat, lng: fromLng },
+          { lat: toLat, lng: toLng },
+        ),
+      };
+    });
+
+    app.get("/geo/tile/:z/:x/:y", async (request, reply) => {
+      const { z: zoom, x, y } = z
+        .object({
+          z: z.coerce.number().int().min(0).max(19),
+          x: z.coerce.number().int().min(0),
+          y: z.coerce.number().int().min(0),
+        })
+        .parse(request.params);
+      const tile = await fetchMapTile(zoom, x, y);
+      if (!tile) return reply.code(404).send();
+      return reply
+        .header("cache-control", "public, max-age=86400")
+        .type(tile.type)
+        .send(Buffer.from(tile.data));
     });
 
     app.get("/incidents/mine", async (request) => {

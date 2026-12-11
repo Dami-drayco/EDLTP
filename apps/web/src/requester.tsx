@@ -10,6 +10,15 @@ import {
   title,
   type Point,
 } from "./models.js";
+import {
+  formatDistance,
+  formatDuration,
+  searchAddresses,
+  useAddress,
+  useLiveLocation,
+  useRoadRoutes,
+  type SearchResult,
+} from "./geo.js";
 import type { Api } from "./api.js";
 import { useQuery, useStream } from "./live.js";
 
@@ -30,10 +39,52 @@ export function Requester({
 }) {
   const [selected, setSelected] = useState("");
   const [type, setType] = useState("");
-  const [pin, setPin] = useState(lagos);
+  const [pin, setPin] = useState<Point>(lagos);
+  const [manualPin, setManualPin] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
   const [note, setNote] = useState("");
   const [moving, setMoving] = useState<{ id: string; point: Point }>();
   const [busy, setBusy] = useState(false);
+  const liveGps = useLiveLocation();
+
+  useEffect(() => {
+    if (liveGps.point && !manualPin && !selected) {
+      setPin(liveGps.point);
+    }
+  }, [liveGps.point, manualPin, selected]);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    let activeReq = true;
+    setSearching(true);
+    const timer = setTimeout(() => {
+      void searchAddresses(api, trimmed, liveGps.point ?? pin)
+        .then((items) => {
+          if (activeReq) {
+            setSearchResults(items);
+            setSearching(false);
+          }
+        })
+        .catch(() => {
+          if (activeReq) {
+            setSearchResults([]);
+            setSearching(false);
+          }
+        });
+    }, 300);
+    return () => {
+      activeReq = false;
+      clearTimeout(timer);
+    };
+  }, [api, searchQuery, liveGps.point, pin]);
+
   const types = useQuery(
     () => api.request(catalog, "/incident-types"),
     report,
@@ -78,18 +129,33 @@ export function Requester({
     if (view.value?.id === selected && selected)
       socket.watch(`incident:${selected}`, view.value.asOfSeq);
   }, [selected, view.value, socket.watch]);
+
   const current = view.value?.id === selected ? view.value : undefined;
   const tracked = current?.tracking;
+  const destination = current?.location;
+  const targetPoint = destination ?? pin;
+  const incidentAddress = useAddress(api, targetPoint);
+
+  const matchingPoint =
+    tracked && moving?.id === tracked.id ? moving.point : pointOf(tracked);
+  const unitAddress = useAddress(api, matchingPoint);
+
+  const road = useRoadRoutes(
+    api,
+    tracked && matchingPoint && destination ? matchingPoint : null,
+    destination ?? null,
+  );
+
   const markers: Marker[] = [
     {
-      ...(current?.location ?? pin),
+      ...targetPoint,
       id: "incident",
-      label: current ? "Incident location" : "Request location",
+      label: current
+        ? incidentAddress.shortAddress || "Incident location"
+        : incidentAddress.shortAddress || "Request location",
       style: current ? "incident" : "pin",
     },
   ];
-  const matchingPoint =
-    tracked && moving?.id === tracked.id ? moving.point : pointOf(tracked);
   if (tracked && matchingPoint)
     markers.push({
       ...matchingPoint,
@@ -97,8 +163,8 @@ export function Requester({
       label: tracked.unitCode,
       style: "unit",
     });
-  const destination = current?.location;
-  const eta =
+
+  const fallbackEta =
     matchingPoint && destination
       ? Math.hypot(
           (matchingPoint.lat - destination.lat) * 111000,
@@ -107,7 +173,15 @@ export function Requester({
             Math.cos((destination.lat * Math.PI) / 180),
         ) / 12
       : tracked?.etaSeconds;
+
+  const etaLabel = road.selectedRoute
+    ? formatDuration(road.selectedRoute.durationSeconds)
+    : fallbackEta === undefined || fallbackEta === null
+      ? "—"
+      : `${Math.max(1, Math.ceil(fallbackEta / 60))} min`;
+
   const selectedType = type || types.value?.types[0]?.code || "";
+
   async function create() {
     setBusy(true);
     try {
@@ -126,6 +200,7 @@ export function Requester({
       setBusy(false);
     }
   }
+
   async function cancel() {
     try {
       await api.request(
@@ -139,18 +214,33 @@ export function Requester({
       report((error as Error).message);
     }
   }
+
   function gps() {
-    navigator.geolocation?.getCurrentPosition(
-      (p) => setPin({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => report("GPS unavailable. Choose a location on the map."),
-    );
+    setManualPin(false);
+    if (liveGps.point) {
+      setPin(liveGps.point);
+      setSearchQuery("");
+      setSearchResults([]);
+    }
+    liveGps.locate(report);
   }
+
+  function pickOnMap(point: Point) {
+    setManualPin(true);
+    setPin(point);
+    setSearchResults([]);
+  }
+
   return (
     <>
       <div className="heading">
         <div>
           <h1>Get help</h1>
-          <p className="muted">Report an incident or follow a response.</p>
+          <p className="muted">
+            {liveGps.status === "live"
+              ? "Live GPS connected. Pin an address or track incoming units."
+              : "Search a street address, tap the map, or follow a live response."}
+          </p>
         </div>
         <span className={`status-label ${socket.state}`}>
           {title(socket.state)}
@@ -158,7 +248,16 @@ export function Requester({
       </div>
       <div className="layout">
         <section className="map-frame">
-          <LiveMap markers={markers} pick={current ? undefined : setPin} />
+          <LiveMap
+            markers={markers}
+            pick={current ? undefined : pickOnMap}
+            userLocation={liveGps.point}
+            routes={current && tracked ? road.routes : undefined}
+            selectedRouteIndex={road.selectedIndex}
+            onSelectRoute={current && tracked ? road.setSelectedIndex : undefined}
+            focusKey={current?.id}
+            onLocate={() => liveGps.locate(report)}
+          />
         </section>
         <div className="stack">
           <section className="panel">
@@ -173,16 +272,30 @@ export function Requester({
             {selected && !current && <p role="status">Loading incident…</p>}
             {current ? (
               <>
+                <div className="address-card">
+                  <span className="address-kicker">Incident address</span>
+                  <strong>{incidentAddress.address}</strong>
+                </div>
                 {tracked && (
-                  <div className="meta-line">
-                    <strong className="mono">{tracked.unitCode}</strong>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular">
-                      ETA{" "}
-                      {eta === undefined || eta === null
-                        ? "—"
-                        : `${Math.max(0, Math.ceil(eta / 60))} min`}
-                    </span>
+                  <div className="route-summary">
+                    <div className="meta-line">
+                      <strong className="mono">{tracked.unitCode}</strong>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular">ETA {etaLabel}</span>
+                      {road.selectedRoute && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular">
+                            {formatDistance(road.selectedRoute.distanceMeters)}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    {matchingPoint && (
+                      <span className="muted">
+                        Unit near {unitAddress.shortAddress}
+                      </span>
+                    )}
                   </div>
                 )}
                 <ol className="timeline">
@@ -232,6 +345,51 @@ export function Requester({
                       ))}
                     </select>
                   </label>
+                  <div className="search-field">
+                    <label>
+                      Incident street or landmark
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search street, hospital, or landmark"
+                      />
+                    </label>
+                    {(searching || searchResults.length > 0) && (
+                      <div className="search-results" role="listbox">
+                        {searching && !searchResults.length ? (
+                          <div className="search-status muted">
+                            Searching places…
+                          </div>
+                        ) : (
+                          searchResults.map((res) => (
+                            <button
+                              type="button"
+                              className="search-option"
+                              key={`${res.lat}-${res.lng}-${res.label}`}
+                              onClick={() => {
+                                setManualPin(true);
+                                setPin({ lat: res.lat, lng: res.lng });
+                                setSearchQuery(res.shortLabel);
+                                setSearchResults([]);
+                              }}
+                            >
+                              <strong>{res.shortLabel}</strong>
+                              <span className="muted">{res.label}</span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <div className="address-card">
+                    <span className="address-kicker">
+                      {liveGps.status === "live" && !manualPin
+                        ? "Using live location"
+                        : "Selected address"}
+                    </span>
+                    <strong>{incidentAddress.address}</strong>
+                  </div>
                   <label>
                     Optional note
                     <textarea
@@ -240,15 +398,12 @@ export function Requester({
                       maxLength={500}
                     />
                   </label>
-                  <p className="muted">
-                    Select a point on the map or use your current coordinates.
-                  </p>
                   <div className="row">
                     <button type="button" onClick={gps}>
-                      Use GPS
+                      Use my location
                     </button>
-                    <span className="muted mono">
-                      {pin.lat.toFixed(4)}, {pin.lng.toFixed(4)}
+                    <span className="muted">
+                      Or click anywhere on the map to move the pin.
                     </span>
                   </div>
                   <button

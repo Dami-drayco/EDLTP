@@ -9,9 +9,24 @@ import {
   title,
   type Point,
 } from "./models.js";
+import {
+  formatDistance,
+  formatDuration,
+  useAddress,
+  useLiveLocation,
+  useRoadRoutes,
+} from "./geo.js";
 import { LiveMap, type Marker } from "./map.js";
 import { useQuery, useStream } from "./live.js";
 import type { Api } from "./api.js";
+
+function AddressLine({ api, point }: { api: Api; point?: Point }) {
+  const { shortAddress } = useAddress(api, point);
+  if (!point) return null;
+  return <span className="queue-address">{shortAddress}</span>;
+}
+
+type RouteSource = "auto" | "my_location" | "assigned" | "selected_unit";
 
 export function Dispatcher({
   api,
@@ -32,7 +47,10 @@ export function Dispatcher({
   const [tab, setTab] = useState("incidents");
   const [reason, setReason] = useState("");
   const [target, setTarget] = useState("");
+  const [routeSource, setRouteSource] = useState<RouteSource>("auto");
   const [live, setLive] = useState<Record<string, Point>>({});
+  const liveGps = useLiveLocation();
+
   const item = useQuery(
     () =>
       selected
@@ -79,6 +97,7 @@ export function Dispatcher({
     const timer = setInterval(view.schedule, 5000);
     return () => clearInterval(timer);
   }, [view.schedule]);
+
   const units = view.value?.responders ?? [];
   const incidents = view.value?.incidents ?? [];
   const filtered = incidents.filter(
@@ -87,6 +106,7 @@ export function Dispatcher({
       (!type || row.type_code === type) &&
       (!severity || row.severity === +severity),
   );
+
   const markers: Marker[] = [];
   for (const row of units) {
     const location = live[row.id] ?? pointOf(row);
@@ -114,7 +134,51 @@ export function Dispatcher({
         size: row.severity + 6,
       });
   }
+
   const current = item.value?.id === selected ? item.value : undefined;
+  const incidentPoint = current?.location;
+  const incidentAddress = useAddress(api, incidentPoint);
+
+  const trackedUnitPoint = current?.tracking
+    ? (live[current.tracking.id] ?? pointOf(current.tracking))
+    : undefined;
+  const selectedUnitRow = units.find((u) => u.id === target);
+  const selectedUnitPoint = selectedUnitRow
+    ? (live[selectedUnitRow.id] ?? pointOf(selectedUnitRow))
+    : undefined;
+
+  let resolvedOrigin: Point | undefined;
+  let originDescription = "";
+  if (incidentPoint) {
+    if (routeSource === "my_location") {
+      resolvedOrigin = liveGps.point ?? undefined;
+      originDescription = "Your live location";
+    } else if (routeSource === "assigned") {
+      resolvedOrigin = trackedUnitPoint;
+      originDescription = current?.tracking?.unitCode ?? "Assigned unit";
+    } else if (routeSource === "selected_unit") {
+      resolvedOrigin = selectedUnitPoint;
+      originDescription = selectedUnitRow?.unit_code ?? "Selected unit";
+    } else {
+      if (liveGps.point && !trackedUnitPoint) {
+        resolvedOrigin = liveGps.point;
+        originDescription = "Your live location";
+      } else if (trackedUnitPoint) {
+        resolvedOrigin = trackedUnitPoint;
+        originDescription = current?.tracking?.unitCode ?? "Assigned unit";
+      } else if (selectedUnitPoint) {
+        resolvedOrigin = selectedUnitPoint;
+        originDescription = selectedUnitRow?.unit_code ?? "Selected unit";
+      } else if (liveGps.point) {
+        resolvedOrigin = liveGps.point;
+        originDescription = "Your live location";
+      }
+    }
+  }
+
+  const road = useRoadRoutes(api, resolvedOrigin ?? null, incidentPoint ?? null);
+  const originAddress = useAddress(api, resolvedOrigin);
+
   async function act(action: "cancel" | "reassign" | "force-assign") {
     const unit = units.find((row) => row.id === target);
     const body =
@@ -133,6 +197,7 @@ export function Dispatcher({
       report((error as Error).message);
     }
   }
+
   async function resolveIncident() {
     const assignment = current?.assignments?.find(
       (row) => row.status === "on_scene",
@@ -150,12 +215,15 @@ export function Dispatcher({
       report((error as Error).message);
     }
   }
+
   return (
     <>
       <div className="heading">
         <div>
           <h1>Command center</h1>
-          <p className="muted">Monitor incidents and field units.</p>
+          <p className="muted">
+            Monitor live incidents, street locations, and turn-by-turn unit routing.
+          </p>
         </div>
         <span className={`status-label ${socket.state}`}>
           {title(socket.state)}
@@ -204,7 +272,19 @@ export function Dispatcher({
       {tab === "incidents" && (
         <div className="layout">
           <section className="map-frame">
-            <LiveMap markers={markers} />
+            <LiveMap
+              markers={markers}
+              userLocation={liveGps.point}
+              routes={incidentPoint && resolvedOrigin ? road.routes : undefined}
+              selectedRouteIndex={road.selectedIndex}
+              onSelectRoute={road.setSelectedIndex}
+              focusKey={
+                selected
+                  ? `${selected}:${routeSource}:${originDescription}`
+                  : undefined
+              }
+              onLocate={() => liveGps.locate(report)}
+            />
           </section>
           <div className="stack">
             <section className="panel">
@@ -274,9 +354,13 @@ export function Dispatcher({
                         setSelected(row.id);
                         setTarget("");
                         setReason("");
+                        setRouteSource("auto");
                       }}
                     >
-                      <strong>{title(row.type_code)}</strong>
+                      <div className="queue-title">
+                        <strong>{title(row.type_code)}</strong>
+                        <AddressLine api={api} point={pointOf(row)} />
+                      </div>
                       <span>
                         {title(row.status)} · S{row.severity}
                       </span>
@@ -302,6 +386,121 @@ export function Dispatcher({
                       <span aria-hidden="true">·</span>
                       <span className="mono">S{current.severity}</span>
                     </div>
+                    {incidentPoint && (
+                      <div className="address-card">
+                        <span className="address-kicker">
+                          Requester location
+                        </span>
+                        <strong>{incidentAddress.address}</strong>
+                      </div>
+                    )}
+                    {incidentPoint && (
+                      <div className="divider">
+                        <div className="panel-header">
+                          <h3>Route to requester</h3>
+                          {road.selectedRoute && (
+                            <span className="muted tabular">
+                              {formatDuration(
+                                road.selectedRoute.durationSeconds,
+                              )}{" "}
+                              ·{" "}
+                              {formatDistance(
+                                road.selectedRoute.distanceMeters,
+                              )}
+                            </span>
+                          )}
+                        </div>
+                        <div className="row">
+                          <button
+                            type="button"
+                            className={
+                              routeSource === "my_location" ||
+                              (routeSource === "auto" &&
+                                originDescription === "Your live location")
+                                ? "primary"
+                                : ""
+                            }
+                            onClick={() => {
+                              setRouteSource("my_location");
+                              if (!liveGps.point) liveGps.locate(report);
+                            }}
+                          >
+                            From my location
+                          </button>
+                          {trackedUnitPoint && (
+                            <button
+                              type="button"
+                              className={
+                                routeSource === "assigned" ||
+                                (routeSource === "auto" &&
+                                  originDescription ===
+                                    current.tracking?.unitCode)
+                                  ? "primary"
+                                  : ""
+                              }
+                              onClick={() => setRouteSource("assigned")}
+                            >
+                              From {current.tracking?.unitCode}
+                            </button>
+                          )}
+                          {selectedUnitPoint && (
+                            <button
+                              type="button"
+                              className={
+                                routeSource === "selected_unit" ? "primary" : ""
+                              }
+                              onClick={() => setRouteSource("selected_unit")}
+                            >
+                              From {selectedUnitRow?.unit_code}
+                            </button>
+                          )}
+                        </div>
+                        {resolvedOrigin ? (
+                          <>
+                            <span className="muted">
+                              From {originDescription} ({originAddress.shortAddress})
+                            </span>
+                            {road.routes.length > 0 && road.selectedRoute && (
+                              <>
+                                <div className="route-options">
+                                  {road.routes.map((r, idx) => (
+                                    <button
+                                      type="button"
+                                      key={r.id}
+                                      className="route-option"
+                                      aria-pressed={idx === road.selectedIndex}
+                                      onClick={() => road.setSelectedIndex(idx)}
+                                    >
+                                      <span>{r.summary}</span>
+                                      <strong className="tabular">
+                                        {formatDuration(r.durationSeconds)} ·{" "}
+                                        {formatDistance(r.distanceMeters)}
+                                      </strong>
+                                    </button>
+                                  ))}
+                                </div>
+                                <ol className="directions-list">
+                                  {road.selectedRoute.steps.map((step, idx) => (
+                                    <li key={`${step.instruction}-${idx}`}>
+                                      <span>{step.instruction}</span>
+                                      {step.distanceMeters > 0 && (
+                                        <span className="muted tabular">
+                                          {formatDistance(step.distanceMeters)}
+                                        </span>
+                                      )}
+                                    </li>
+                                  ))}
+                                </ol>
+                              </>
+                            )}
+                          </>
+                        ) : (
+                          <p className="muted">
+                            Enable live GPS or select an available unit to view road directions.
+                          </p>
+                        )}
+                      </div>
+                    )}
                     <ol className="timeline">
                       {current.history.map((event) => (
                         <li key={event.seq}>
