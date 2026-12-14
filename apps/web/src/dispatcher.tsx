@@ -28,6 +28,46 @@ function AddressLine({ api, point }: { api: Api; point?: Point }) {
 
 type RouteSource = "auto" | "my_location" | "assigned" | "selected_unit";
 
+const liveAssignmentStatuses = ["offered", "accepted", "en_route", "on_scene"];
+
+function assignmentDistance(distanceM: string | null | undefined) {
+  if (!distanceM) return undefined;
+  const metres = Number(distanceM);
+  return Number.isFinite(metres) ? formatDistance(metres) : undefined;
+}
+
+function assignmentTime(value: string | null | undefined) {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.toLocaleTimeString();
+}
+
+const scoreLabels: Record<string, string> = {
+  D: "Distance",
+  C: "Capability match",
+  F: "Location freshness",
+  L: "Idle time",
+};
+
+function ScoreBreakdown({ value }: { value: unknown }) {
+  if (typeof value !== "object" || value === null) return null;
+  const entries = Object.entries(value).filter(
+    ([key, entry]) => key !== "weights" && typeof entry === "number",
+  ) as [string, number][];
+  if (!entries.length)
+    return <pre>{JSON.stringify(value, null, 2)}</pre>;
+  return (
+    <dl className="score-breakdown">
+      {entries.map(([key, entry]) => (
+        <div key={key}>
+          <dt>{scoreLabels[key] ?? title(key)}</dt>
+          <dd>{Math.round(entry * 100)}%</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function Dispatcher({
   api,
   report,
@@ -136,6 +176,9 @@ export function Dispatcher({
   }
 
   const current = item.value?.id === selected ? item.value : undefined;
+  const currentAssignment = [...(current?.assignments ?? [])]
+    .reverse()
+    .find((row) => liveAssignmentStatuses.includes(row.status));
   const incidentPoint = current?.location;
   const incidentAddress = useAddress(api, incidentPoint);
 
@@ -385,6 +428,40 @@ export function Dispatcher({
                       <strong>{title(current.typeCode)}</strong>
                       <span aria-hidden="true">·</span>
                       <span className="mono">S{current.severity}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{title(current.status)}</span>
+                    </div>
+                    <div className="assignment-card">
+                      <span className="address-kicker">
+                        {currentAssignment?.status === "offered"
+                          ? "Offered to"
+                          : "Assigned unit"}
+                      </span>
+                      {currentAssignment ? (
+                        <>
+                          <strong className="mono">
+                            {currentAssignment.unit_code}
+                          </strong>
+                          <span className="muted">
+                            {title(currentAssignment.status)} · Attempt{" "}
+                            {currentAssignment.attempt_no}
+                            {assignmentDistance(
+                              currentAssignment.distance_m,
+                            ) &&
+                              ` · ${assignmentDistance(currentAssignment.distance_m)} away`}
+                            {currentAssignment.score &&
+                              ` · Score ${Number(currentAssignment.score).toFixed(1)}`}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="muted">
+                          No unit assigned yet —{" "}
+                          {current.status === "unmatched"
+                            ? "no available unit found"
+                            : "matching in progress"}
+                          .
+                        </span>
+                      )}
                     </div>
                     {incidentPoint && (
                       <div className="address-card">
@@ -516,23 +593,43 @@ export function Dispatcher({
                       {current.assignments?.length ? (
                         <div>
                           {current.assignments.map((a) => (
-                            <details className="assignment-row" key={a.id}>
+                            <details
+                              className="assignment-row"
+                              key={a.id}
+                              open={a.id === currentAssignment?.id}
+                            >
                               <summary>
+                                Attempt {a.attempt_no} ·{" "}
                                 <span className="mono">{a.unit_code}</span> ·{" "}
                                 {title(a.status)}
                                 {a.score && (
                                   <span className="mono">
                                     {" "}
-                                    · Score {a.score}
+                                    · Score {Number(a.score).toFixed(1)}
                                   </span>
                                 )}
                               </summary>
-                              {typeof a.score_breakdown === "object" &&
-                                a.score_breakdown !== null && (
-                                  <pre>
-                                    {JSON.stringify(a.score_breakdown, null, 2)}
-                                  </pre>
+                              <dl className="assignment-details">
+                                {assignmentDistance(a.distance_m) && (
+                                  <div>
+                                    <dt>Distance</dt>
+                                    <dd>{assignmentDistance(a.distance_m)}</dd>
+                                  </div>
                                 )}
+                                {assignmentTime(a.offered_at) && (
+                                  <div>
+                                    <dt>Offered</dt>
+                                    <dd>{assignmentTime(a.offered_at)}</dd>
+                                  </div>
+                                )}
+                                {assignmentTime(a.responded_at) && (
+                                  <div>
+                                    <dt>Responded</dt>
+                                    <dd>{assignmentTime(a.responded_at)}</dd>
+                                  </div>
+                                )}
+                              </dl>
+                              <ScoreBreakdown value={a.score_breakdown} />
                             </details>
                           ))}
                         </div>

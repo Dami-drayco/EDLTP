@@ -35,6 +35,9 @@ export const detail = cursor.extend({
         status: z.string(),
         score: z.string().nullable(),
         score_breakdown: z.unknown(),
+        distance_m: z.string().nullable().optional(),
+        offered_at: z.string().nullable().optional(),
+        responded_at: z.string().nullable().optional(),
       }),
     )
     .optional(),

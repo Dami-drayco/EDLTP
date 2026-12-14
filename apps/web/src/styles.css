@@ -1032,6 +1032,38 @@ time {
   font-weight: 500;
 }
 
+.assignment-card {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.8rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--brand);
+  border-radius: 4px;
+  font-size: 0.875rem;
+}
+
+.assignment-details,
+.score-breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.5rem 0.75rem;
+  margin: 0.6rem 0 0;
+}
+
+.assignment-details dt,
+.score-breakdown dt {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.assignment-details dd,
+.score-breakdown dd {
+  margin: 0.1rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 960px) {
   .entry-grid {
     grid-template-columns: 1fr;
