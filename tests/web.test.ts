@@ -165,12 +165,12 @@ it("completes a live requester, responder and dispatcher handoff and reconnect i
   await requester.getByText("En route", { exact: true }).first().waitFor();
   const markers = requester
     .getByLabel("Live map")
-    .locator("path.leaflet-interactive");
+    .locator(".map-marker-icon");
   await expect.poll(() => markers.count()).toBe(2);
-  const before = await markers.last().getAttribute("d");
+  const before = await markers.last().getAttribute("style");
   await responder.getByLabel("Simulate movement").check();
   await expect
-    .poll(() => markers.last().getAttribute("d"), { timeout: 12000 })
+    .poll(() => markers.last().getAttribute("style"), { timeout: 12000 })
     .not.toBe(before);
   await dispatcher.getByRole("button", { name: /Medical general/ }).click();
   await dispatcher
