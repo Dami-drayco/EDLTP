@@ -746,9 +746,11 @@ export function Requester({
                       </button>
                     ))}
                   </div>
-                  <label>
+                  <label htmlFor="emergency-detail">
                     Emergency detail
                     <select
+                      id="emergency-detail"
+                      aria-label="Emergency detail"
                       value={selectedType}
                       onChange={(e) => setType(e.target.value)}
                     >
