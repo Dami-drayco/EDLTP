@@ -27,6 +27,13 @@ import {
   smsTokenHash,
 } from "../../shared/src/sms.js";
 import { validSimulation } from "../../shared/src/simulation.js";
+import {
+  NIGERIA_LGA_COUNT,
+  NIGERIA_STATES,
+  NIGERIA_STATE_COUNT,
+  isValidArea,
+} from "../../shared/src/nigeria.js";
+import { hospitalsForState } from "../../shared/src/hospitals.js";
 import { canTransition, machines } from "../../shared/src/transitions.js";
 import {
   allowRole,
@@ -93,6 +100,8 @@ interface ResponderRecord {
 interface IncidentRecord {
   id: string;
   requester_id: string;
+  state_id: string | null;
+  lga: string | null;
   type_code: string;
   severity: number;
   note: string | null;
@@ -1351,6 +1360,22 @@ export class MemoryEngine {
       return this.issueTicket(session);
     });
 
+    app.get("/coverage", async () => ({
+      states: NIGERIA_STATE_COUNT,
+      lgas: NIGERIA_LGA_COUNT,
+      coverage: NIGERIA_STATES.map((state) => ({
+        id: state.id,
+        name: state.name,
+        capital: state.capital,
+        region: state.region,
+        lat: state.lat,
+        lng: state.lng,
+        lgaCount: state.lgas.length,
+        lgas: state.lgas,
+        hospitals: hospitalsForState(state.id),
+      })),
+    }));
+
     app.get("/incident-types", async (request) => {
       await authenticate(request, this.config.JWT_SECRET);
       return {
@@ -1442,6 +1467,8 @@ export class MemoryEngine {
           severity: i.severity,
           event_seq: i.event_seq,
           created_at: i.created_at.toISOString(),
+          state_id: i.state_id,
+          lga: i.lga,
         }));
       return { incidents: rows };
     });
@@ -1455,8 +1482,20 @@ export class MemoryEngine {
           severity: z.number().int().min(1).max(3).optional(),
           requesterId: z.uuid().optional(),
           note: z.string().trim().max(500).optional(),
+          stateId: z.string().trim().max(60).optional(),
+          lga: z.string().trim().max(80).optional(),
         })
         .parse(request.body);
+      if (
+        (input.stateId || input.lga) &&
+        !isValidArea(input.stateId, input.lga)
+      ) {
+        throw new CommandFailure(
+          422,
+          "INVALID_AREA",
+          "State and LGA must match a Nigerian state and one of its LGAs",
+        );
+      }
       if (
         actor.role === "requester" &&
         input.requesterId &&
@@ -1499,6 +1538,8 @@ export class MemoryEngine {
       const incident: IncidentRecord = {
         id: randomUUID(),
         requester_id: requesterId,
+        state_id: input.stateId ?? null,
+        lga: input.lga ?? null,
         type_code: spec.code,
         severity: input.severity ?? spec.default_severity,
         note: input.note ?? null,
@@ -1524,6 +1565,8 @@ export class MemoryEngine {
           status: incident.status,
           severity: incident.severity,
           typeCode: incident.type_code,
+          stateId: incident.state_id,
+          lga: incident.lga,
         },
         { actor, correlationId: request.id },
       );
@@ -1545,6 +1588,8 @@ export class MemoryEngine {
           status: statuses.optional(),
           typeCode: z.string().max(80).optional(),
           severity: z.coerce.number().int().min(1).max(3).optional(),
+          stateId: z.string().max(60).optional(),
+          lga: z.string().max(80).optional(),
           limit: z.coerce.number().int().min(1).max(100).default(50),
           offset: z.coerce.number().int().nonnegative().default(0),
         })
@@ -1554,7 +1599,9 @@ export class MemoryEngine {
           (i) =>
             (!filter.status || i.status === filter.status) &&
             (!filter.typeCode || i.type_code === filter.typeCode) &&
-            (!filter.severity || i.severity === filter.severity),
+            (!filter.severity || i.severity === filter.severity) &&
+            (!filter.stateId || i.state_id === filter.stateId) &&
+            (!filter.lga || i.lga === filter.lga),
         )
         .sort(
           (a, b) =>
@@ -1571,6 +1618,8 @@ export class MemoryEngine {
           created_at: i.created_at.toISOString(),
           lat: i.lat,
           lng: i.lng,
+          state_id: i.state_id,
+          lga: i.lga,
         }));
       return { incidents: rows };
     });
@@ -1678,6 +1727,8 @@ export class MemoryEngine {
         typeCode: item.type_code,
         status: item.status,
         severity: item.severity,
+        state_id: item.state_id,
+        lga: item.lga,
         asOfSeq: item.event_seq,
         history,
         ...(assignments ? { assignments } : {}),
@@ -1983,6 +2034,8 @@ export class MemoryEngine {
           updated_at: i.updated_at.toISOString(),
           lat: i.lat,
           lng: i.lng,
+          state_id: i.state_id,
+          lga: i.lga,
         }));
       const responders = [...this.responders.values()]
         .sort((a, b) => a.unit_code.localeCompare(b.unit_code))

@@ -2,6 +2,8 @@ import { hash } from "@node-rs/argon2";
 import type { Pool } from "pg";
 import type { Role } from "../../shared/src/auth.js";
 import { transaction } from "./transaction.js";
+import { NIGERIA_STATES } from "../../shared/src/nigeria.js";
+import { hospitalsForState } from "../../shared/src/hospitals.js";
 
 const types = [
   ["medical_cardiac", "Cardiac emergency", "ambulance", ["oxygen"], ["als"], 3],
@@ -28,6 +30,28 @@ const capabilitySets = {
 export async function seed(pool: Pool, demoPassword: string) {
   const passwordHash = await hash(demoPassword);
   await transaction(pool, async (client) => {
+    // Nigeria coverage seed: 36 states + FCT, all 774 LGAs, hospitals per state.
+    for (const state of NIGERIA_STATES) {
+      await client.query(
+        `INSERT INTO nigeria_states (id,name,capital,region,lat,lng)
+         VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
+        [state.id, state.name, state.capital, state.region, state.lat, state.lng],
+      );
+      for (const lga of state.lgas) {
+        await client.query(
+          `INSERT INTO nigeria_lgas (state_id,name) VALUES ($1,$2)
+           ON CONFLICT (state_id,name) DO NOTHING`,
+          [state.id, lga],
+        );
+      }
+      for (const hospital of hospitalsForState(state.id)) {
+        await client.query(
+          `INSERT INTO hospitals (state_id,name,area,type,is_demo)
+           VALUES ($1,$2,$3,$4,$5) ON CONFLICT (state_id,name) DO NOTHING`,
+          [state.id, hospital.name, hospital.area, hospital.type, hospital.demo],
+        );
+      }
+    }
     for (const row of types) {
       await client.query(
         `INSERT INTO incident_types

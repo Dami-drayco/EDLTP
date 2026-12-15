@@ -122,14 +122,16 @@ export async function createIncident(
     lat: number;
     lng: number;
     note?: string;
+    stateId?: string;
+    lga?: string;
     key: string;
   },
   ctx: Context,
 ) {
   return transaction(pool, async (client) => {
     const inserted = await client.query<Incident>(
-      `INSERT INTO incidents(requester_id,type_code,severity,note,location,idempotency_key)
-       SELECT u.id,t.code,COALESCE($3,t.default_severity),$4,ST_MakePoint($5,$6)::geography,$7
+      `INSERT INTO incidents(requester_id,type_code,severity,note,location,idempotency_key,state_id,lga)
+       SELECT u.id,t.code,COALESCE($3,t.default_severity),$4,ST_MakePoint($5,$6)::geography,$7,$8,$9
        FROM incident_types t CROSS JOIN users u WHERE t.code=$2 AND u.id=$1 AND u.role='requester'
        ON CONFLICT (requester_id,idempotency_key) DO NOTHING RETURNING *`,
       [
@@ -140,6 +142,8 @@ export async function createIncident(
         input.lng,
         input.lat,
         input.key,
+        input.stateId ?? null,
+        input.lga ?? null,
       ],
     );
     const row = inserted.rows[0];
