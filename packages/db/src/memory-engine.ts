@@ -7,13 +7,15 @@ import {
   type Actor,
   type Role,
 } from "../../shared/src/auth.js";
-import type { Config } from "../../shared/src/config.js";
+import { iceServers, type Config } from "../../shared/src/config.js";
 import {
   coordinates,
   responderKind,
   type LocationFrame,
 } from "../../shared/src/location.js";
 import {
+  type CallFrame,
+  type CallRole,
   type SequencedEvent,
   type WireEvent,
 } from "../../shared/src/protocol.js";
@@ -27,6 +29,14 @@ import {
   smsTokenHash,
 } from "../../shared/src/sms.js";
 import { validSimulation } from "../../shared/src/simulation.js";
+import {
+  clearedRefreshCookie,
+  isSameOrigin,
+  isSecureRequest,
+  refreshCookie,
+  refreshCookieValue,
+  wantsCookieSession,
+} from "../../shared/src/session-cookie.js";
 import {
   NIGERIA_LGA_COUNT,
   NIGERIA_STATES,
@@ -173,6 +183,22 @@ interface SmsRecord {
   sent_at: Date | null;
 }
 
+export interface CallLogRecord {
+  id: string;
+  incident_id: string;
+  caller_id: string;
+  caller_name: string;
+  caller_role: CallRole;
+  callee_id: string | null;
+  callee_name: string;
+  callee_role: CallRole;
+  status: "ringing" | "answered" | "completed" | "declined" | "missed";
+  started_at: Date;
+  answered_at: Date | null;
+  ended_at: Date | null;
+  duration_seconds: number | null;
+}
+
 interface BreadcrumbRecord {
   responder_id: string;
   incident_id: string;
@@ -291,6 +317,7 @@ export class MemoryEngine {
   private readonly auditLog: AuditRecord[] = [];
   private readonly smsOutbox: SmsRecord[] = [];
   private readonly breadcrumbs: BreadcrumbRecord[] = [];
+  private readonly callLogs = new Map<string, CallLogRecord>();
   private readonly refreshTokens = new Map<
     string,
     { userId: string; expiresAt: number }
@@ -554,6 +581,140 @@ export class MemoryEngine {
 
   getUnitIdForUser(userId: string): string | undefined {
     return this.respondersByUser.get(userId)?.id;
+  }
+
+  /**
+   * Voice-call authorization: only once matched (assignment accepted /
+   * en route / on scene). Returns the callee user ids for the role
+   * (dispatcher = every dispatcher account; online filtering is the
+   * gateway's job) or null when the call is not allowed.
+   */
+  callTargets(
+    actor: Actor,
+    frame: CallFrame,
+  ): { userIds: string[]; calleeName: string } | null {
+    const incident = this.incidents.get(frame.incidentId);
+    if (!incident?.current_assignment_id) return null;
+    const assignment = this.assignments.get(incident.current_assignment_id);
+    if (
+      !assignment ||
+      !["accepted", "en_route", "on_scene"].includes(assignment.status)
+    )
+      return null;
+    const unit = this.responders.get(assignment.responder_id);
+    if (!unit) return null;
+    const parties: Record<CallRole, string> = {
+      requester: incident.requester_id,
+      responder: unit.user_id,
+    } as Record<CallRole, string>;
+    const callerIsParty =
+      actor.id === parties.requester ||
+      actor.id === parties.responder ||
+      actor.role === "dispatcher";
+    if (!callerIsParty || actor.role === "admin") return null;
+    if (frame.toRole === actor.role) return null;
+    if (frame.toRole === "dispatcher") {
+      const dispatchers = [...this.users.values()].filter(
+        (u) => u.role === "dispatcher",
+      );
+      const ids = frame.toUserId
+        ? dispatchers.filter((u) => u.id === frame.toUserId).map((u) => u.id)
+        : dispatchers.map((u) => u.id);
+      return ids.length
+        ? { userIds: ids, calleeName: "Dispatch desk" }
+        : null;
+    }
+    const calleeId = parties[frame.toRole];
+    if (frame.toUserId && frame.toUserId !== calleeId) return null;
+    const callee = this.users.get(calleeId);
+    return {
+      userIds: [calleeId],
+      calleeName:
+        frame.toRole === "responder"
+          ? `${callee?.displayName ?? "Responder"} · ${unit.unit_code}`
+          : (callee?.displayName ?? "Requester"),
+    };
+  }
+
+  /** Record/update the call log from a relayed signal. */
+  recordCallSignal(
+    actor: Actor,
+    frame: CallFrame,
+    calleeName: string,
+    calleeId: string | null,
+  ) {
+    const now = new Date();
+    const existing = this.callLogs.get(frame.callId);
+    if (frame.signal.kind === "invite" && !existing) {
+      this.callLogs.set(frame.callId, {
+        id: frame.callId,
+        incident_id: frame.incidentId,
+        caller_id: actor.id,
+        caller_name: actor.displayName,
+        caller_role: actor.role as CallRole,
+        callee_id: calleeId,
+        callee_name: calleeName,
+        callee_role: frame.toRole,
+        status: "ringing",
+        started_at: now,
+        answered_at: null,
+        ended_at: null,
+        duration_seconds: null,
+      });
+      return;
+    }
+    if (!existing || existing.ended_at) return;
+    if (frame.signal.kind === "accept") {
+      existing.status = "answered";
+      existing.answered_at = now;
+      if (!existing.callee_id) {
+        existing.callee_id = actor.id;
+        existing.callee_name = actor.displayName;
+      }
+    } else if (frame.signal.kind === "decline") {
+      existing.status = "declined";
+      existing.ended_at = now;
+      existing.duration_seconds = 0;
+    } else if (frame.signal.kind === "end") {
+      existing.ended_at = now;
+      existing.status = existing.answered_at ? "completed" : "missed";
+      existing.duration_seconds = existing.answered_at
+        ? Math.max(
+            0,
+            Math.round((now.getTime() - existing.answered_at.getTime()) / 1000),
+          )
+        : 0;
+    }
+  }
+
+  callLogFor(actor: Actor, incidentId: string) {
+    const incident = this.incidents.get(incidentId);
+    if (!incident) return null;
+    const unit = incident.current_assignment_id
+      ? this.responders.get(
+          this.assignments.get(incident.current_assignment_id)?.responder_id ??
+            "",
+        )
+      : undefined;
+    const allowed =
+      actor.role === "dispatcher" ||
+      actor.role === "admin" ||
+      incident.requester_id === actor.id ||
+      unit?.user_id === actor.id;
+    if (!allowed) return null;
+    return [...this.callLogs.values()]
+      .filter((c) => c.incident_id === incidentId)
+      .sort((a, b) => b.started_at.getTime() - a.started_at.getTime())
+      .map((c) => ({
+        id: c.id,
+        callerName: c.caller_name,
+        callerRole: c.caller_role,
+        calleeName: c.callee_name,
+        calleeRole: c.callee_role,
+        status: c.status,
+        startedAt: c.started_at.toISOString(),
+        durationSeconds: c.duration_seconds,
+      }));
   }
 
   heartbeat(unitId: string) {
@@ -1202,7 +1363,10 @@ export class MemoryEngine {
       password: z.string().min(1).max(128),
     });
     const refreshSchema = z.object({
-      refreshToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+      refreshToken: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{43}$/)
+        .optional(),
     });
     const identifier = z.object({ id: z.uuid() });
     const idempotency = z.string().trim().min(1).max(200);
@@ -1289,14 +1453,45 @@ export class MemoryEngine {
       }
     };
 
-    const authResponse = async (actor: Actor, refreshToken: string) => ({
-      actor,
-      refreshToken,
-      accessToken: await signAccess(actor, this.config.JWT_SECRET),
-      expiresIn: accessSeconds,
-    });
+    const authResponse = async (
+      request: FastifyRequest,
+      reply: { header(name: string, value: string): unknown },
+      actor: Actor,
+      refreshToken: string,
+    ) => {
+      const cookieSession = wantsCookieSession(request.headers);
+      if (cookieSession)
+        reply.header(
+          "set-cookie",
+          refreshCookie(
+            refreshToken,
+            refreshSeconds,
+            isSecureRequest(request.headers, request.protocol),
+          ),
+        );
+      return {
+        actor,
+        ...(cookieSession ? {} : { refreshToken }),
+        accessToken: await signAccess(actor, this.config.JWT_SECRET),
+        expiresIn: accessSeconds,
+      };
+    };
+    const presentedRefreshToken = (request: FastifyRequest) => {
+      const { refreshToken } = refreshSchema.parse(request.body ?? {});
+      if (refreshToken) return refreshToken;
+      if (!isSameOrigin(request.headers))
+        throw new ApiError(403, "FORBIDDEN", "Cross-origin request rejected");
+      const cookie = refreshCookieValue(request.headers);
+      if (!cookie)
+        throw new ApiError(
+          401,
+          "INVALID_REFRESH",
+          "Refresh token is expired or revoked",
+        );
+      return cookie;
+    };
 
-    app.post("/auth/login", { preHandler: rateLimit }, async (request) => {
+    app.post("/auth/login", { preHandler: rateLimit }, async (request, reply) => {
       const { email, password } = loginSchema.parse(request.body);
       const user = this.usersByEmail.get(email.toLowerCase());
       const valid = await verify(user?.passwordHash ?? this.dummyHash, password);
@@ -1313,11 +1508,11 @@ export class MemoryEngine {
         userId: actor.id,
         expiresAt: Date.now() + refreshSeconds * 1000,
       });
-      return authResponse(actor, refreshToken);
+      return authResponse(request, reply, actor, refreshToken);
     });
 
-    app.post("/auth/refresh", { preHandler: rateLimit }, async (request) => {
-      const { refreshToken } = refreshSchema.parse(request.body);
+    app.post("/auth/refresh", { preHandler: rateLimit }, async (request, reply) => {
+      const refreshToken = presentedRefreshToken(request);
       const hashed = digest(refreshToken);
       const existing = this.refreshTokens.get(hashed);
       this.refreshTokens.delete(hashed);
@@ -1342,22 +1537,50 @@ export class MemoryEngine {
         userId: actor.id,
         expiresAt: Date.now() + refreshSeconds * 1000,
       });
-      return authResponse(actor, next);
+      return authResponse(request, reply, actor, next);
     });
 
     app.post(
       "/auth/logout",
       { preHandler: rateLimit },
       async (request, reply) => {
-        const { refreshToken } = refreshSchema.parse(request.body);
-        this.refreshTokens.delete(digest(refreshToken));
-        return reply.code(204).send();
+        const { refreshToken: bodyToken } = refreshSchema.parse(
+          request.body ?? {},
+        );
+        if (!bodyToken && !isSameOrigin(request.headers))
+          throw new ApiError(403, "FORBIDDEN", "Cross-origin request rejected");
+        const refreshToken = bodyToken ?? refreshCookieValue(request.headers);
+        if (refreshToken) this.refreshTokens.delete(digest(refreshToken));
+        return reply
+          .header(
+            "set-cookie",
+            clearedRefreshCookie(
+              isSecureRequest(request.headers, request.protocol),
+            ),
+          )
+          .code(204)
+          .send();
       },
     );
 
     app.post("/auth/ws-ticket", { preHandler: rateLimit }, async (request) => {
       const session = await authenticate(request, this.config.JWT_SECRET);
       return this.issueTicket(session);
+    });
+
+    app.get("/calls/ice", async (request) => {
+      await authenticate(request, this.config.JWT_SECRET);
+      return { iceServers: iceServers(this.config) };
+    });
+
+    app.get("/calls", async (request) => {
+      const { actor } = await authenticate(request, this.config.JWT_SECRET);
+      const { incidentId } = z
+        .object({ incidentId: z.uuid() })
+        .parse(request.query);
+      const calls = this.callLogFor(actor, incidentId);
+      if (!calls) throw new ApiError(403, "FORBIDDEN", "Call log unavailable");
+      return { calls };
     });
 
     app.get("/coverage", async () => ({

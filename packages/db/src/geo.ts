@@ -489,6 +489,16 @@ export async function computeRoadRoutes(
               steps,
             };
           });
+          const first = routes[0]?.coordinates[0];
+          const last = routes[0]?.coordinates.at(-1);
+          if (
+            !first ||
+            !last ||
+            haversineMeters(from, first) > 2_000 ||
+            haversineMeters(to, last) > 2_000
+          ) {
+            throw new Error("Route endpoints snapped too far from request");
+          }
           if (routeCache.size > 300) routeCache.clear();
           routeCache.set(cacheKey, { at: Date.now(), routes });
           return routes;
