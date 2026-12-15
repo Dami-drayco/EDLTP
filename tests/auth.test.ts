@@ -119,6 +119,83 @@ it("rotates each refresh token once under concurrence and revokes on logout", as
   ).toBe(401);
 });
 
+it("keeps browser refresh tokens in an httpOnly cookie across reloads", async () => {
+  const headers = {
+    "x-edltp-session": "cookie",
+    host: "dispatch.test",
+    origin: "https://dispatch.test",
+    "x-forwarded-proto": "https",
+  };
+  const loginResponse = await app.inject({
+    method: "POST",
+    url: "/auth/login",
+    headers,
+    payload: {
+      email: "requester1@dispatch.example.test",
+      password: config.DEMO_PASSWORD,
+    },
+  });
+  expect(loginResponse.statusCode).toBe(200);
+  expect(loginResponse.json()).not.toHaveProperty("refreshToken");
+  const cookie = String(loginResponse.headers["set-cookie"]);
+  expect(cookie).toContain("edltp_refresh=");
+  expect(cookie).toContain("HttpOnly");
+  expect(cookie).toContain("SameSite=Lax");
+  expect(cookie).toContain("Secure");
+  expect(cookie).toContain("Path=/api/auth");
+  const pair = cookie.split(";")[0]!;
+  const refreshed = await app.inject({
+    method: "POST",
+    url: "/auth/refresh",
+    headers: { ...headers, cookie: pair },
+    payload: {},
+  });
+  expect(refreshed.statusCode).toBe(200);
+  expect(refreshed.json()).not.toHaveProperty("refreshToken");
+  const rotated = String(refreshed.headers["set-cookie"]).split(";")[0]!;
+  expect(rotated).not.toBe(pair);
+  // The pre-rotation cookie is single-use.
+  expect(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/auth/refresh",
+        headers: { ...headers, cookie: pair },
+        payload: {},
+      })
+    ).statusCode,
+  ).toBe(401);
+  // Cross-origin cookie use is rejected.
+  expect(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/auth/refresh",
+        headers: { ...headers, cookie: rotated, origin: "https://evil.test" },
+        payload: {},
+      })
+    ).statusCode,
+  ).toBe(403);
+  const logout = await app.inject({
+    method: "POST",
+    url: "/auth/logout",
+    headers: { ...headers, cookie: rotated },
+    payload: {},
+  });
+  expect(logout.statusCode).toBe(204);
+  expect(String(logout.headers["set-cookie"])).toContain("Max-Age=0");
+  expect(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/auth/refresh",
+        headers: { ...headers, cookie: rotated },
+        payload: {},
+      })
+    ).statusCode,
+  ).toBe(401);
+});
+
 it("rate limits repeated login attempts with Redis", async () => {
   await db.redis.set("auth:limit:127.0.0.1:/auth/login", "30", "EX", 60);
   expect(

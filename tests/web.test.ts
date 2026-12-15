@@ -193,6 +193,41 @@ it("completes a live requester, responder and dispatcher handoff and reconnect i
   await dispatcher
     .getByRole("heading", { name: "Audit log", exact: true })
     .waitFor();
+  // Session survives a reload via the httpOnly refresh cookie.
+  await dispatcher.reload();
+  await dispatcher
+    .getByRole("heading", { name: "Incident queue" })
+    .waitFor({ timeout: 15000 });
+  // No fullscreen: floating panel minimizes/resizes, map + header stay in place.
+  await expect
+    .poll(() => dispatcher.getByRole("button", { name: "Expand map" }).count())
+    .toBe(0);
+  const mapBoxBefore = await dispatcher.locator(".map-frame").boundingBox();
+  const panelBoxBefore = await dispatcher.locator(".floating-panel").boundingBox();
+  await dispatcher
+    .getByRole("separator", { name: "Resize Dispatcher panel" })
+    .focus();
+  await dispatcher.keyboard.press("ArrowRight");
+  await expect
+    .poll(async () =>
+      (await dispatcher.locator(".floating-panel").boundingBox())?.width,
+    )
+    .toBeGreaterThan(panelBoxBefore?.width ?? 0);
+  await dispatcher.getByRole("button", { name: "Minimize panel" }).click();
+  await dispatcher.getByRole("button", { name: "Restore panel" }).waitFor();
+  await expect
+    .poll(() =>
+      dispatcher.getByRole("heading", { name: "Incident queue" }).isHidden(),
+    )
+    .toBe(true);
+  const mapBoxAfter = await dispatcher.locator(".map-frame").boundingBox();
+  expect(mapBoxAfter?.x).toBe(mapBoxBefore?.x);
+  expect(mapBoxAfter?.y).toBe(mapBoxBefore?.y);
+  expect(mapBoxAfter?.width).toBe(mapBoxBefore?.width);
+  await dispatcher.getByRole("button", { name: "Restore panel" }).click();
+  await dispatcher
+    .getByRole("heading", { name: "Incident queue" })
+    .waitFor();
   expect(errors).toEqual([]);
   expect(delivered).toHaveLength(1);
   expect(delivered[0]).toBeGreaterThanOrEqual(0);
