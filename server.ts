@@ -323,7 +323,7 @@ const watchdogTimer = setInterval(
 await new Promise<void>((resolve) => {
   httpServer.listen(port, host, () => resolve());
 });
-app.log.info({ host, port }, "Dispatch Control server listening");
+app.log.info({ host, port }, "Rescue Dispatch server listening");
 
 const shutdown = async () => {
   clearInterval(recoveryTimer);
