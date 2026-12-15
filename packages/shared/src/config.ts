@@ -8,8 +8,12 @@ const port = integer.max(65535);
 const serviceUrl = (protocols: string[], path: string) =>
   z.url().refine(
     (value) => {
-      const url = new URL(value);
-      return protocols.includes(url.protocol) && url.pathname === path;
+      try {
+        const url = new URL(value);
+        return protocols.includes(url.protocol) && url.pathname === path;
+      } catch {
+        return false;
+      }
     },
     `Expected ${protocols.join(" or ")} URL with path ${path}`,
   );
