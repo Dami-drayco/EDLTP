@@ -20,7 +20,7 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER ROLE postgres PASSWORD 'ci-local-admin';"
       - run: |
           cp .env.example .env
-          printf '%s\n' 'POSTGRES_ADMIN_URL=postgresql://postgres:ci-local-admin@127.0.0.1:5432/postgres' >> .env
+          printf '\n%s\n' 'POSTGRES_ADMIN_URL=postgresql://postgres:ci-local-admin@127.0.0.1:5432/postgres' >> .env
           pnpm bootstrap
           pnpm lint
           pnpm typecheck
