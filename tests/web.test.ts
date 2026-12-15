@@ -98,9 +98,13 @@ afterAll(async () => {
 
 async function login(page: Page, role: string, path = "/") {
   await page.goto(address + path);
-  await page.getByLabel("Email").fill(`${role}1@dispatch.example.test`);
-  await page.getByLabel("Password").fill(config.DEMO_PASSWORD);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page
+    .getByLabel("Email address", { exact: true })
+    .fill(`${role}1@dispatch.example.test`);
+  await page.getByLabel("Password", { exact: true }).fill(config.DEMO_PASSWORD);
+  await page
+    .getByRole("button", { name: "Open my workspace", exact: true })
+    .click();
 }
 
 it("completes a live requester, responder and dispatcher handoff and reconnect in Chromium", async () => {
@@ -146,7 +150,9 @@ it("completes a live requester, responder and dispatcher handoff and reconnect i
     throw new Error("Browser location did not reach the database");
   };
   await ready();
-  await requester.getByLabel("Emergency type").selectOption("medical_general");
+  await requester
+    .getByLabel("Emergency detail", { exact: true })
+    .selectOption("medical_general");
   await requester.getByRole("button", { name: "Send help request" }).click();
   await responder
     .getByRole("heading", { name: "Incoming offer" })
