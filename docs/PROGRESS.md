@@ -74,3 +74,12 @@ Use `.env.example` as the template, set the native service connection URLs and s
 - Verified a clean bootstrap and reset, every service readiness response, all four seeded logins, and the live development simulator CLI. Preserved the old workspace database under `dispatch_before_rebuild`.
 - Verified the running dispatcher filters, the stored offer ranking breakdown, unmatched notification, and audit filters.
 - The final gate passed lint, typecheck, web build, and all 102 tests. The recorded 20-run matrix passed with zero violations, worst per-run p95 of 649.7 ms, and slowest chaos replacement offer of 56.199 seconds. The handoff audit records each criterion and the supporting evidence.
+
+## 2026-12-15 — Nigeria, Figma rebuild, PWA, admin (testing phase)
+
+- Nigeria-wide coverage: 36 states + FCT, 774 LGAs, state/LGA selectors and filters, hospitals per state, migration 006, coverage tests.
+- Frontend rebuilt from Figma design tokens (plain faded red, Inter, Phosphor); map stays in place with minimizable/resizable floating panel; iPhone SE→Pro Max checked.
+- Session persistence via httpOnly refresh cookie; admin gained hospitals, system health, reports/CSV export, permissions and settings sections.
+- PWA: manifest, icons, service-worker offline shell, Install card in requester Profile only.
+- CI fixes (env newline, seed grants for Nigeria tables, config URL handling, label fixes): GitHub Verify green, 106/106 tests.
+- Docs audit: PRD rewritten as v3 to match the code — Docker/Testcontainers/k6/MapLibre/Kysely/reverse-proxy/AI-prompt sections removed; known limits listed honestly. Still not launched or hosted.

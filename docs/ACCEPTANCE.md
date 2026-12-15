@@ -37,3 +37,7 @@ Reviewed PRD sections 3, 13 and 17 against the running local services, the full 
 The final gate passed lint, strict typecheck, the production web build, and **102 of 102 tests**. The six race scenarios each ran 100 iterations. The matrix was executed during Phase 8 and its captured measurements were reused in the final report. The Phase 9 change isolates Redis Pub/Sub topics between databases and is covered by the final reconnect tests.
 
 See the [generated test report](test-report.md), [architecture](architecture.md), and [demo script](demo.md) for exact commands and supporting details.
+
+## Addendum — 2026-12-15
+
+The audit above predates Nigeria-wide coverage, the Figma frontend rebuild, session-cookie persistence, admin expansion and the PWA. Since then GitHub Verify CI passed **106/106 tests** (commit `536f5be`) including Nigeria coverage tests. The project remains in testing phase and is not launched; current scope and known limits are in [PRD.md](PRD.md).

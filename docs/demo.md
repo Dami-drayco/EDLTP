@@ -1,6 +1,6 @@
 # Five-minute demo
 
-Before the timer, run `pnpm bootstrap && pnpm db:reset && pnpm dev` on a fresh demo database. Open requester, dispatcher, and two responder tabs. Sign in as requester1, dispatcher1, responder1, and responder4. Put both ambulance units on duty and let their positions flush.
+Before the timer, run `pnpm dev` for demo mode (http://127.0.0.1:3000, in-memory seeded data), or `pnpm bootstrap && pnpm db:reset` plus the full-stack processes for the PostgreSQL/Redis path. Open requester, dispatcher, and two responder tabs. Sign in as requester1, dispatcher1, responder1, and responder4. Put both ambulance units on duty and let their positions flush.
 
 | Time | Action |
 | --- | --- |

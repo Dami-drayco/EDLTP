@@ -1,8 +1,24 @@
 # Decisions
 
-## Native local services
+## Native local services, no Docker
 
-The uploaded PRD is preserved verbatim. It has a section 5 and no section 5.1. Its packaging row and several phase prompts reference container tooling. The direct project rules override those passages: use native PostgreSQL 16 with PostGIS and Redis 7, with PostgreSQL databases `dispatch` and `dispatch_test` and Redis databases 0 and 1. The user authorized proceeding on the existing PostgreSQL 17.12 and PostGIS 3.5.2 instance. PostgreSQL 16 remains the CI target. The local workspace uses ports 55432 and 56379.
+No Docker or container tooling is used in this project — there is no Dockerfile or docker-compose file. The full stack and CI use native PostgreSQL 16 with PostGIS (PostgreSQL 17 accepted locally) and Redis 7, with databases `dispatch`/`dispatch_test` and Redis DB 0/1. Earlier PRD drafts referenced Docker Compose, Testcontainers and similar tooling; PRD v3 (2026-12-15) removed those claims to match the code.
+
+## Demo mode vs full stack
+
+`pnpm dev` (`server.ts`, port 3000) runs a single-process in-memory engine with seeded demo data for local previews — no PostgreSQL/Redis, data resets on restart. The separate API/gateway/worker/SMS-simulator processes against native PostgreSQL+Redis are the correctness path exercised by CI and integration tests.
+
+## Nigeria coverage
+
+All 36 states + FCT (37) and 774 LGAs are first-class data (`packages/shared/src/nigeria.ts`, migration 006), selectable in the UI and stored/filterable on incidents. LGA coordinates are not included yet; seeded units remain around Lagos. Hospital listings outside the verified set are labelled demo.
+
+## Design source and map behaviour
+
+Figma ("EDLTP Rescue Dispatch UI", 19 core frames) is the design source; the frontend was rebuilt to its tokens: plain faded red `#D64541`, Inter, Phosphor icons, no green/dark mode/gradients, tap-SOS only. The map stays in its exact spot with header/sidebar visible — no fullscreen map; the floating panel minimizes/resizes (desktop) or collapses to a bottom bar (mobile).
+
+## Sessions and PWA
+
+Browser refresh tokens travel only in the httpOnly `edltp_refresh` cookie so page refresh stays logged in; logout revokes and clears it. The web app is an installable PWA (manifest + service worker offline shell); install UI lives only in Profile, never on main/admin pages.
 
 ## Authentication and access
 

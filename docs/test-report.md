@@ -1,5 +1,7 @@
 # Verification report
 
+> Historical report (2026-12-01, 102 tests). It predates Nigeria coverage, the Figma rebuild and the PWA; the latest CI run passed 106/106 tests on 2026-12-15. Regenerate with `pnpm verify:report`.
+
 Generated from native-service test output on 2026-12-01T16:48:50.914Z.
 Platform linux 6.18.64 (x64). Node v24.22.3. PostgreSQL 17.12 (Debian 17.12-0+deb13u1), PostGIS 3.5.2. Redis 7.0.15.
 

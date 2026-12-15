@@ -13,7 +13,7 @@
 
 ## Known limits
 
-- This is a synthetic local demo. SMS is simulated and map tiles come from OpenStreetMap. GPS, movement, and incidents use test data.
-- The map’s straight-line ETA and synthetic movement do not account for road routing.
+- This is a synthetic local demo in testing phase, not launched. SMS is simulated, map tiles come from OpenStreetMap, demo-mode data is in-memory and resets on restart. Hospital listings outside the verified set are labelled demo; no live bed/availability data.
+- Routes/ETA come from the public OSRM service with a direct-corridor fallback; there is no live-traffic data, so Lagos ETAs are optimistic. Synthetic movement is demo-only.
 - For production use, add managed secrets, TLS, replicated stores, backup and recovery exercises, telemetry retention controls, a supported routing provider, and a validated emergency-services integration.
 - The Windows WSL 2 and macOS instructions are platform guidance. The full verification was executed on Linux.
