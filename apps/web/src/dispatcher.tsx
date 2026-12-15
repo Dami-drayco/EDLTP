@@ -19,6 +19,14 @@ import {
 import { LiveMap, type Marker } from "./map.js";
 import { useQuery, useStream } from "./live.js";
 import type { Api } from "./api.js";
+import { AmbulanceIcon as Ambulance } from "@phosphor-icons/react/dist/csr/Ambulance";
+import { BroadcastIcon as Broadcast } from "@phosphor-icons/react/dist/csr/Broadcast";
+import { ChatTextIcon as ChatText } from "@phosphor-icons/react/dist/csr/ChatText";
+import { ClipboardTextIcon as ClipboardText } from "@phosphor-icons/react/dist/csr/ClipboardText";
+import { ListChecksIcon as ListChecks } from "@phosphor-icons/react/dist/csr/ListChecks";
+import { SirenIcon as Siren } from "@phosphor-icons/react/dist/csr/Siren";
+import { TimerIcon as Timer } from "@phosphor-icons/react/dist/csr/Timer";
+import { WarningIcon as Warning } from "@phosphor-icons/react/dist/csr/Warning";
 
 function AddressLine({ api, point }: { api: Api; point?: Point }) {
   const { shortAddress } = useAddress(api, point);
@@ -263,7 +271,7 @@ export function Dispatcher({
     <>
       <div className="heading">
         <div>
-          <h1>Command center</h1>
+          <h1><Broadcast aria-hidden="true" /> Command center</h1>
           <p className="muted">
             Monitor live incidents, street locations, and turn-by-turn unit routing.
           </p>
@@ -275,45 +283,45 @@ export function Dispatcher({
       <div className="metrics">
         <div>
           <strong>{incidents.length}</strong>
-          <span>Active incidents</span>
+          <span><Siren aria-hidden="true" /> Active incidents</span>
         </div>
         <div>
           <strong>
             {units.filter((row) => row.status === "available").length}
           </strong>
-          <span>Available units</span>
+          <span><Ambulance aria-hidden="true" /> Available units</span>
         </div>
         <div>
           <strong>
             {incidents.filter((row) => row.status === "unmatched").length}
           </strong>
-          <span>Unmatched</span>
+          <span><Warning aria-hidden="true" /> Unmatched</span>
         </div>
         <div>
           <strong>
             {view.value?.averageAssignmentSeconds?.toFixed(2) ?? "—"}
           </strong>
-          <span>Avg. assignment (s)</span>
+          <span><Timer aria-hidden="true" /> Avg. assignment (s)</span>
         </div>
       </div>
       <nav aria-label="Dispatcher views" className="tabs">
-        {[
-          ["incidents", "Incidents"],
-          ["audit", "Audit log"],
-          ["sms", "SMS outbox"],
-        ].map(([id, name]) => (
+        {([
+          ["incidents", "Incidents", ListChecks],
+          ["audit", "Audit log", ClipboardText],
+          ["sms", "SMS outbox", ChatText],
+        ] as const).map(([id, name, Icon]) => (
           <button
             type="button"
             key={id}
             aria-pressed={tab === id}
             onClick={() => setTab(id ?? "incidents")}
           >
-            {name}
+            <Icon aria-hidden="true" /> {name}
           </button>
         ))}
       </nav>
       {tab === "incidents" && (
-        <div className="layout">
+        <div className="layout map-sheet-layout">
           <section className="map-frame">
             <LiveMap
               markers={markers}
@@ -329,10 +337,10 @@ export function Dispatcher({
               onLocate={() => liveGps.locate(report)}
             />
           </section>
-          <div className="stack">
+          <div className="stack sheet">
             <section className="panel">
               <div className="panel-header">
-                <h2>Incident queue</h2>
+                <h2><ListChecks aria-hidden="true" /> Incident queue</h2>
                 <span className="muted mono">{filtered.length}</span>
               </div>
               <div className="filters">
@@ -415,7 +423,7 @@ export function Dispatcher({
             {selected && (
               <section className="panel">
                 <div className="panel-header">
-                  <h2>Incident detail</h2>
+                  <h2><Siren aria-hidden="true" /> Incident detail</h2>
                   {current && (
                     <span className="muted">{title(current.status)}</span>
                   )}
@@ -707,7 +715,7 @@ export function Dispatcher({
       {tab === "audit" && (
         <section className="panel">
           <div className="panel-header">
-            <h2>Audit log</h2>
+            <h2><ClipboardText aria-hidden="true" /> Audit log</h2>
             <span className="muted mono">
               {history.value?.entries.length ?? 0} entries
             </span>
@@ -732,7 +740,7 @@ export function Dispatcher({
       {tab === "sms" && (
         <section className="panel">
           <div className="panel-header">
-            <h2>Simulated SMS outbox</h2>
+            <h2><ChatText aria-hidden="true" /> Simulated SMS outbox</h2>
             <span className="muted mono">
               {messages.value?.messages.length ?? 0} messages
             </span>

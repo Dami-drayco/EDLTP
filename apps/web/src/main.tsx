@@ -4,10 +4,37 @@ import { Api, type Session } from "./api.js";
 import { Requester } from "./requester.js";
 import { Responder } from "./responder.js";
 import { Dispatcher } from "./dispatcher.js";
+import { Admin } from "./admin.js";
+import { BellIcon as Bell } from "@phosphor-icons/react/dist/csr/Bell";
+import { AmbulanceIcon as AmbulanceIcon } from "@phosphor-icons/react/dist/csr/Ambulance";
+import { AsteriskIcon as Asterisk } from "@phosphor-icons/react/dist/csr/Asterisk";
+import { ChatsIcon as Chats } from "@phosphor-icons/react/dist/csr/Chats";
+import { ClipboardTextIcon as ClipboardText } from "@phosphor-icons/react/dist/csr/ClipboardText";
+import { EnvelopeSimpleIcon as EnvelopeSimple } from "@phosphor-icons/react/dist/csr/EnvelopeSimple";
+import { EyeIcon as Eye } from "@phosphor-icons/react/dist/csr/Eye";
+import { EyeSlashIcon as EyeSlash } from "@phosphor-icons/react/dist/csr/EyeSlash";
+import { FingerprintIcon as Fingerprint } from "@phosphor-icons/react/dist/csr/Fingerprint";
+import { FirstAidIcon as FirstAid } from "@phosphor-icons/react/dist/csr/FirstAid";
+import { GaugeIcon as Gauge } from "@phosphor-icons/react/dist/csr/Gauge";
+import { GoogleLogoIcon as GoogleLogo } from "@phosphor-icons/react/dist/csr/GoogleLogo";
+import { HouseIcon as House } from "@phosphor-icons/react/dist/csr/House";
+import { ListChecksIcon as ListChecks } from "@phosphor-icons/react/dist/csr/ListChecks";
+import { LockIcon as Lock } from "@phosphor-icons/react/dist/csr/Lock";
+import { MapTrifoldIcon as MapTrifold } from "@phosphor-icons/react/dist/csr/MapTrifold";
+import { PathIcon as Path } from "@phosphor-icons/react/dist/csr/Path";
+import { PhoneCallIcon as PhoneCall } from "@phosphor-icons/react/dist/csr/PhoneCall";
+import { ShieldCheckIcon as ShieldCheck } from "@phosphor-icons/react/dist/csr/ShieldCheck";
+import { ShieldPlusIcon as ShieldPlus } from "@phosphor-icons/react/dist/csr/ShieldPlus";
+import { SignInIcon as SignIn } from "@phosphor-icons/react/dist/csr/SignIn";
+import { SignOutIcon as SignOut } from "@phosphor-icons/react/dist/csr/SignOut";
+import { SirenIcon as Siren } from "@phosphor-icons/react/dist/csr/Siren";
+import { UserIcon as User } from "@phosphor-icons/react/dist/csr/User";
+import { UserCircleIcon as UserCircle } from "@phosphor-icons/react/dist/csr/UserCircle";
+import { UsersIcon as Users } from "@phosphor-icons/react/dist/csr/Users";
 import "./styles.css";
 
 const router = (role: Session["actor"]["role"]) =>
-  role === "admin" ? "/dispatcher" : `/${role}`;
+  `/${role}`;
 
 const demoAccounts = [
   { role: "Requester", email: "requester1@dispatch.example.test" },
@@ -20,7 +47,14 @@ const workspaceTitle: Record<Session["actor"]["role"], string> = {
   requester: "Requester Desk",
   responder: "Responder Terminal",
   dispatcher: "Command Center",
-  admin: "Command Center",
+  admin: "Admin Dashboard",
+};
+
+const sideNav: Record<Session["actor"]["role"], { label: string; Icon: typeof House }[]> = {
+  requester: [{ label: "Home", Icon: House }, { label: "First Aid", Icon: FirstAid }, { label: "Chats", Icon: Chats }, { label: "Profile", Icon: UserCircle }],
+  responder: [{ label: "Duty status", Icon: Gauge }, { label: "Live map", Icon: MapTrifold }, { label: "Current mission", Icon: Siren }, { label: "Route & directions", Icon: Path }],
+  dispatcher: [{ label: "Incidents", Icon: ListChecks }, { label: "Live map", Icon: MapTrifold }, { label: "Units & assignment", Icon: AmbulanceIcon }, { label: "Audit log", Icon: ClipboardText }, { label: "SMS outbox", Icon: EnvelopeSimple }],
+  admin: [{ label: "Overview", Icon: Gauge }, { label: "Units", Icon: AmbulanceIcon }, { label: "Incidents", Icon: ListChecks }, { label: "Users", Icon: Users }, { label: "Alerts", Icon: Bell }],
 };
 
 function App() {
@@ -29,10 +63,15 @@ function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [dark, setDark] = useState(
-    () => localStorage.getItem("edltp-theme") === "dark",
-  );
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [name, setName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [reqSection, setReqSection] = useState("home");
+  const [adminSection, setAdminSection] = useState("overview");
   const api = useMemo(() => new Api(setSession), []);
+  useEffect(() => { localStorage.removeItem("edltp-theme"); document.documentElement.removeAttribute("data-theme"); }, []);
   const allowed = session ? router(session.actor.role) : "/";
   const [path, setPath] = useState(location.pathname);
 
@@ -42,10 +81,6 @@ function App() {
     return () => window.removeEventListener("popstate", sync);
   }, []);
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("edltp-theme", dark ? "dark" : "light");
-  }, [dark]);
 
   function go(value: string) {
     history.replaceState(null, "", value);
@@ -70,8 +105,8 @@ function App() {
 
   return (
     <>
-      <header className="top">
-        <span className="brand">Meridian Dispatch</span>
+      {session && (<header className="top">
+        <span className="brand"><ShieldCheck className="brand-mark-icon" weight="fill" aria-hidden="true" />Rescue Dispatch</span>
         <nav className="top-nav" aria-label="Workspace context">
           {session ? (
             <>
@@ -86,9 +121,6 @@ function App() {
           )}
         </nav>
         <div className="top-actions">
-          <button type="button" onClick={() => setDark(!dark)}>
-            {dark ? "Light theme" : "Dark theme"}
-          </button>
           {session && (
             <button
               type="button"
@@ -98,11 +130,34 @@ function App() {
                 setError("");
               }}
             >
-              Sign out
+              <SignOut aria-hidden="true" /> Sign out
             </button>
           )}
         </div>
-      </header>
+      </header>)}
+      <div className={session ? "app-shell" : "app-shell entry-shell"}>
+        {session && (
+          <aside className="side-nav" aria-label="Workspace navigation">
+            <div className="side-brand">
+              <span className="side-shield" aria-hidden="true"><ShieldPlus weight="fill" /></span>
+              <span>
+                <strong>Rescue Dispatch</strong>
+                <small>{workspaceTitle[session.actor.role]}</small>
+              </span>
+            </div>
+            <nav className="side-links">
+              {sideNav[session.actor.role].map(({ label: item, Icon }, i) => session.actor.role === "requester" || session.actor.role === "admin" ? (
+                <button type="button" key={item} className={(session.actor.role === "admin" ? adminSection : reqSection) === item.toLowerCase().replace(" ", "") ? "side-link active" : "side-link"} onClick={() => (session.actor.role === "admin" ? setAdminSection : setReqSection)(item.toLowerCase().replace(" ", ""))}><Icon aria-hidden="true" />{item}</button>
+              ) : (
+                <span key={item} className={i === 0 ? "side-link active" : "side-link"}><Icon aria-hidden="true" />{item}</span>
+              ))}
+            </nav>
+            <div className="side-foot">
+              <span className="side-user"><UserCircle aria-hidden="true" /> {session.actor.displayName}</span>
+              <span className="side-call"><PhoneCall aria-hidden="true" /> Emergency · 112</span>
+            </div>
+          </aside>
+        )}
       <main className={session ? "workspace" : "entry"}>
         {error && (
           <div className="alert" role="alert">
@@ -117,83 +172,112 @@ function App() {
           </div>
         )}
         {!session ? (
-          <div className="entry-grid">
-            <section className="entry-intro">
-              <div className="stack">
-                <span className="entry-kicker">
-                  Operational Dispatch Simulation
+          <section className="auth-split" aria-label={mode === "login" ? "Sign in" : "Sign up"}>
+            <aside className="auth-panel">
+              <div className="auth-brand">
+                <span className="auth-shield" aria-hidden="true">
+                  <ShieldCheck weight="fill" aria-hidden="true" />
                 </span>
-                <h1 className="entry-title">
-                  Emergency dispatch and live unit tracking.
-                </h1>
-                <p className="entry-lead">
-                  Submit emergency requests, rank qualified units across
-                  expanding search rings, and follow live responder routing from
-                  intake to resolution.
-                </p>
+                <span><strong>Rescue Dispatch</strong><small>Emergency coordination</small></span>
+                <span className="auth-112"><PhoneCall aria-hidden="true" /> 112</span>
               </div>
-              <div className="directory">
-                <div className="directory-head">
-                  <h2>Simulated operator accounts</h2>
-                  <span className="muted mono">Password: example-demo-only</span>
-                </div>
-                <div className="directory-rows">
+              <div className="auth-panel-copy">
+                <p className="auth-kicker">Request · Dispatch · Track</p>
+                <h2>Help, dispatched<br />in minutes.</h2>
+                <p>One workspace for requesters, responders and the command desk — live from first call to arrival.</p>
+              </div>
+              <svg className="auth-route" viewBox="0 0 320 120" fill="none" aria-hidden="true">
+                <path d="M18 96 C80 96 74 34 138 34 S238 84 302 28" stroke="rgba(255,255,255,.75)" strokeWidth="3" strokeDasharray="7 8" strokeLinecap="round"/>
+                <circle cx="18" cy="96" r="8" fill="#fff"/><circle cx="18" cy="96" r="3.5" fill="#c94c4c"/>
+                <circle cx="138" cy="34" r="6" fill="rgba(255,255,255,.85)"/>
+                <path d="M302 12c9 0 15 6.4 15 14.4 0 10.6-15 23.6-15 23.6S287 37 287 26.4C287 18.4 293 12 302 12Z" fill="#fff" transform="translate(-14 0)"/>
+                <circle cx="288" cy="26" r="5" fill="#c94c4c"/>
+              </svg>
+              <dl className="auth-stats">
+                <div><dt>112</dt><dd>Emergency line</dd></div>
+                <div><dt>Live</dt><dd>Unit tracking</dd></div>
+                <div><dt>4</dt><dd>Role workspaces</dd></div>
+              </dl>
+            </aside>
+            <div className="auth-main">
+            <div className="demo-menu">
+              <button type="button" className="demo-icon" aria-label="Demo accounts" aria-expanded={demoOpen} title="Demo accounts" onClick={() => setDemoOpen(!demoOpen)}>
+                <Users aria-hidden="true" />
+              </button>
+              {demoOpen && (
+                <div className="demo-dropdown" role="menu" aria-label="Demo accounts">
+                  <p className="demo-title">Demo accounts</p>
                   {demoAccounts.map((account) => (
-                    <div className="directory-row" key={account.email}>
-                      <span className="directory-role">{account.role}</span>
-                      <span className="directory-email">{account.email}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEmail(account.email);
-                          setPassword("example-demo-only");
-                        }}
-                      >
-                        Fill
-                      </button>
-                    </div>
+                    <button type="button" role="menuitem" key={account.email} className="demo-item" onClick={() => { setEmail(account.email); setPassword("example-demo-only"); setMode("login"); setDemoOpen(false); setNotice(""); }}>
+                      <strong>{account.role}</strong>
+                      <span>{account.email}</span>
+                    </button>
                   ))}
+                  <p className="demo-pass">Password fills automatically</p>
                 </div>
-              </div>
-            </section>
-            <section className="panel login">
-              <div className="login-head">
-                <h2>Dispatch workspace</h2>
-                <p className="muted">Sign in with your simulated account.</p>
-              </div>
-              <form
-                className="stack"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void login();
-                }}
-              >
-                <label>
-                  Email
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoComplete="username"
-                    required
-                  />
+              )}
+            </div>
+            <div className="mobile-auth-head">
+              <span className="mobile-auth-logo" aria-hidden="true">
+                <Asterisk weight="bold" aria-hidden="true" />
+              </span>
+              <h1>{mode === "login" ? "Welcome Back" : "Create Account"}</h1>
+              <p>{mode === "login" ? "Sign in to access emergency services" : "Sign up to access emergency services"}</p>
+            </div>
+            <p className="auth-eyebrow">{mode === "login" ? "Operator sign in" : "New operator"}</p>
+            <h1 className="auth-title">{mode === "login" ? "Sign in to dispatch" : "Create your account"}</h1>
+            <p className="auth-sub">{mode === "login" ? "Use your work email to open your workspace." : "Register to request help and track units live."}</p>
+            {notice && <p className="auth-notice" role="status">{notice}</p>}
+            <form className="auth-form" onSubmit={(event) => { event.preventDefault(); if (mode === "signup") { setNotice("Sign-up is not enabled in this simulation yet — use a demo account from the icon above."); return; } void login(); }}>
+              {mode === "signup" && (
+                <label className="auth-label">Full name
+                  <span className="auth-field">
+                    <User aria-hidden="true" />
+                    <input type="text" placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required aria-label="Full name" />
+                  </span>
                 </label>
-                <label>
-                  Password
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
-                    required
-                  />
-                </label>
-                <button className="primary" disabled={pending}>
-                  {pending ? "Signing in…" : "Sign in"}
+              )}
+              <label className="auth-label">Email address
+                <span className="auth-field">
+                  <EnvelopeSimple aria-hidden="true" />
+                  <input type="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required aria-label="Email address" />
+                </span>
+              </label>
+              <label className="auth-label">Password
+                <span className="auth-field">
+                  <Lock aria-hidden="true" />
+                  <input type={showPassword ? "text" : "password"} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} required aria-label="Password" />
+                  <button type="button" className="eye-btn" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}>
+                    {showPassword ? <EyeSlash aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                  </button>
+                </span>
+              </label>
+              <div className="auth-row">
+                <span className="auth-secure">Simulated data only</span>
+                {mode === "login" && (
+                  <button type="button" className="forgot-link" onClick={() => setNotice("Password reset is not enabled in this simulation — use a demo account from the icon above.")}>Forgot Password?</button>
+                )}
+              </div>
+              <div className="auth-actions">
+                <button className="auth-submit" disabled={pending}>
+                  <span className="desktop-label">{pending ? "Signing in…" : mode === "login" ? "Open my workspace" : "Create account"}</span>
+                  <span className="mobile-label">{pending ? "Signing in…" : mode === "login" ? "Sign In" : "Sign Up"}</span>
+                  <SignIn aria-hidden="true" />
                 </button>
-              </form>
-            </section>
-          </div>
+                <button type="button" className="fingerprint-btn" aria-label="Sign in with fingerprint" onClick={() => setNotice("Fingerprint sign-in is not enabled in this simulation — use a demo account from the icon above.")}>
+                  <Fingerprint aria-hidden="true" />
+                </button>
+              </div>
+            </form>
+            <div className="mobile-only auth-or" aria-hidden="true"><span>OR</span></div>
+            <button type="button" className="mobile-only google-btn" onClick={() => setNotice("Google sign-in is not enabled in this simulation — use a demo account from the icon above.")}>
+              <GoogleLogo className="google-g" weight="bold" aria-hidden="true" /> Sign in with Google
+            </button>
+            <p className="auth-switch">
+              {mode === "login" ? (<><span className="desktop-label">New to Rescue Dispatch? </span><span className="mobile-label">Don&apos;t have an account? </span><button type="button" onClick={() => { setMode("signup"); setNotice(""); }}><span className="desktop-label">Create an account</span><span className="mobile-label">Sign Up</span></button></>) : (<><span className="desktop-label">Already registered? </span><span className="mobile-label">Already have an account? </span><button type="button" onClick={() => { setMode("login"); setNotice(""); }}><span className="desktop-label">Sign in</span><span className="mobile-label">Sign In</span></button></>)}
+            </p>
+            </div>
+          </section>
         ) : path !== allowed ? (
           <section className="panel">
             <h1>Workspace unavailable</h1>
@@ -205,13 +289,16 @@ function App() {
             </div>
           </section>
         ) : session.actor.role === "requester" ? (
-          <Requester api={api} report={setError} />
+          <Requester api={api} report={setError} section={reqSection} onSection={setReqSection} />
         ) : session.actor.role === "responder" ? (
           <Responder api={api} report={setError} />
+        ) : session.actor.role === "admin" ? (
+          <Admin api={api} report={setError} section={adminSection} onSection={setAdminSection} />
         ) : (
           <Dispatcher api={api} report={setError} />
         )}
       </main>
+      </div>
     </>
   );
 }

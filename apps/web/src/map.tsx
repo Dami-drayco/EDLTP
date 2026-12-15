@@ -79,7 +79,8 @@ export function LiveMap({
 
   useEffect(() => {
     if (!node.current) return;
-    const instance = L.map(node.current).setView(lagos, 13);
+    const instance = L.map(node.current, { zoomControl: false }).setView(lagos, 13);
+    L.control.zoom({ position: "bottomright" }).addTo(instance);
     if (import.meta.env.MODE !== "test") {
       L.tileLayer("/api/geo/tile/{z}/{x}/{y}?v=2", {
         maxZoom: 19,
@@ -162,11 +163,11 @@ export function LiveMap({
       }
     }
     const colors = {
-      unit: "#16a34a",
+      unit: "#c94c4c",
       offline: "#64748b",
       reserved: "#d97706",
-      incident: "#dc2626",
-      pin: "#1e40af",
+      incident: "#d64541",
+      pin: "#d64541",
     };
     for (const row of markers) {
       const color = colors[row.style];
@@ -257,7 +258,7 @@ export function LiveMap({
 
         if (isSelected) {
           L.polyline(latLngs, {
-            color: "#1e1b4b",
+            color: "#ffffff",
             weight: 8,
             opacity: 0.9,
             lineCap: "round",
@@ -265,7 +266,7 @@ export function LiveMap({
             interactive: false,
           }).addTo(layer);
           L.polyline(latLngs, {
-            color: "#2563eb",
+            color: "#c94c4c",
             weight: 4.5,
             opacity: 0.98,
             lineCap: "round",
@@ -274,7 +275,7 @@ export function LiveMap({
           }).addTo(layer);
         } else {
           L.polyline(latLngs, {
-            color: "#3b82f6",
+            color: "#d8a7a3",
             weight: 4,
             opacity: 0.55,
             lineCap: "round",
@@ -322,7 +323,7 @@ export function LiveMap({
 
     if (line && line.length > 1) {
       fallbackLine.current = L.polyline(line, {
-        color: "#4274de",
+        color: "#c94c4c",
         weight: 3,
         interactive: false,
       }).addTo(instance);

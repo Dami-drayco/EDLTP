@@ -21,6 +21,28 @@ import {
 } from "./geo.js";
 import type { Api } from "./api.js";
 import { useQuery, useStream } from "./live.js";
+import { AmbulanceIcon as Ambulance } from "@phosphor-icons/react/dist/csr/Ambulance";
+import { BuildingsIcon as Buildings } from "@phosphor-icons/react/dist/csr/Buildings";
+import { CameraIcon as Camera } from "@phosphor-icons/react/dist/csr/Camera";
+import { CarIcon as Car } from "@phosphor-icons/react/dist/csr/Car";
+import { ChatsIcon as ChatsIcon2 } from "@phosphor-icons/react/dist/csr/Chats";
+import { CheckIcon as Check } from "@phosphor-icons/react/dist/csr/Check";
+import { CrosshairIcon as Crosshair } from "@phosphor-icons/react/dist/csr/Crosshair";
+import { FireIcon as Fire } from "@phosphor-icons/react/dist/csr/Fire";
+import { FirstAidIcon as FirstAidIcon2 } from "@phosphor-icons/react/dist/csr/FirstAid";
+import { HeadsetIcon as Headset } from "@phosphor-icons/react/dist/csr/Headset";
+import { HospitalIcon as Hospital } from "@phosphor-icons/react/dist/csr/Hospital";
+import { HouseIcon as House } from "@phosphor-icons/react/dist/csr/House";
+import { MapPinIcon as MapPin } from "@phosphor-icons/react/dist/csr/MapPin";
+import { MinusIcon as Minus } from "@phosphor-icons/react/dist/csr/Minus";
+import { PaperPlaneTiltIcon as PaperPlaneTilt } from "@phosphor-icons/react/dist/csr/PaperPlaneTilt";
+import { PhoneCallIcon as PhoneCall } from "@phosphor-icons/react/dist/csr/PhoneCall";
+import { PlusIcon as Plus } from "@phosphor-icons/react/dist/csr/Plus";
+import { ShieldPlusIcon as ShieldPlus } from "@phosphor-icons/react/dist/csr/ShieldPlus";
+import { SirenIcon as Siren } from "@phosphor-icons/react/dist/csr/Siren";
+import { StethoscopeIcon as Stethoscope } from "@phosphor-icons/react/dist/csr/Stethoscope";
+import { UserCircleIcon as UserCircle } from "@phosphor-icons/react/dist/csr/UserCircle";
+import { WavesIcon as Waves } from "@phosphor-icons/react/dist/csr/Waves";
 
 function statusTone(status: string) {
   if (["resolved", "on_scene", "en_route", "assigned"].includes(status))
@@ -30,15 +52,199 @@ function statusTone(status: string) {
   return "";
 }
 
+
+const requestTypes = [
+  { label: "Ambulance", code: "medical_general", tint: "rose", Icon: Ambulance },
+  { label: "Fire Emergency", code: "fire_structure", tint: "amber", Icon: Fire },
+  { label: "Rescue Ops", code: "crime_in_progress", tint: "slate", Icon: ShieldPlus },
+  { label: "Road Accident", code: "accident_injury", tint: "pink", Icon: Car },
+  { label: "Building Collapse", code: "fire_small", tint: "violet", Icon: Buildings },
+  { label: "Flood / Water", code: "crime_report", tint: "blue", Icon: Waves },
+] as const;
+
+function timeAgo(iso: string) {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.round(mins / 60);
+  return hrs < 24 ? `${hrs} hr ago` : `${Math.round(hrs / 24)} d ago`;
+}
+
+function statusPill(status: string) {
+  if (status === "resolved") return "resolved";
+  if (["en_route", "assigned", "offered", "on_scene"].includes(status)) return "enroute";
+  if (status === "cancelled") return "cancelled";
+  return "pending";
+}
+
+
+export type ReqSection = "home" | "firstaid" | "chats" | "profile";
+
+const firstAid = [
+  { title: "CPR — not breathing", mins: "2 min", steps: ["Call 112 first, or send someone to call.", "Push hard and fast in the centre of the chest, 100–120 pushes a minute.", "Push about 5 cm deep. Let the chest come back up each time.", "Keep going until help arrives or the person breathes normally."] },
+  { title: "Heavy bleeding", mins: "1 min", steps: ["Press firmly on the wound with a clean cloth.", "Keep pressing — do not lift to check.", "If blood soaks through, add another cloth on top.", "Raise the limb if you can. Call 112."] },
+  { title: "Burns", mins: "1 min", steps: ["Cool the burn under running water for 20 minutes.", "Remove jewellery near the burn if it comes off easily.", "Cover loosely with cling film or a clean cloth.", "Do not apply butter, oil or toothpaste."] },
+  { title: "Choking", mins: "1 min", steps: ["Ask: can you cough or speak? Encourage coughing.", "Give up to 5 firm back blows between the shoulder blades.", "Then up to 5 abdominal thrusts, pulling in and up.", "Call 112 if the blockage does not clear."] },
+  { title: "Broken bone / fracture", mins: "2 min", steps: ["Keep the injured part still and supported.", "Do not try to straighten it.", "Cover any wound with a clean dressing.", "Call 112, especially for leg, hip or back injuries."] },
+  { title: "Fainting / collapse", mins: "1 min", steps: ["Lay the person flat and raise their legs.", "Loosen tight clothing, keep them warm.", "If not breathing normally, start CPR and call 112.", "Do not give food or drink until fully recovered."] },
+] as const;
+
+const hospitals = [
+  { name: "Lagos University Teaching Hospital (LUTH)", area: "Idi-Araba, Surulere", dist: "Demo · 4.2 km", type: "Teaching hospital · Emergency" },
+  { name: "Lagos State University Teaching Hospital (LASUTH)", area: "Ikeja", dist: "Demo · 11.8 km", type: "Teaching hospital · Emergency" },
+  { name: "National Orthopaedic Hospital", area: "Igbobi, Yaba", dist: "Demo · 5.6 km", type: "Orthopaedic · Trauma" },
+  { name: "Federal Medical Centre", area: "Ebute Metta", dist: "Demo · 3.1 km", type: "General hospital · Emergency" },
+  { name: "Island Maternity Hospital", area: "Lagos Island", dist: "Demo · 2.4 km", type: "Maternity · Emergency" },
+] as const;
+
+type Medical = { name: string; blood: string; allergies: string; conditions: string; meds: string; contact: string; height: string; weight: string; bp: string; pulse: string };
+const emptyMedical: Medical = { name: "", blood: "", allergies: "", conditions: "", meds: "", contact: "", height: "", weight: "", bp: "", pulse: "" };
+function loadMedical(): Medical {
+  try { return { ...emptyMedical, ...(JSON.parse(localStorage.getItem("edltp-medical-id") ?? "{}") as Partial<Medical>) }; } catch { return emptyMedical; }
+}
+
+function FirstAid() {
+  const [open, setOpen] = useState(0);
+  return (
+    <div className="feature-wrap">
+      <div className="feature-head"><h2>First Aid guides</h2><p className="muted">Simple steps while help is on the way. In a life-threatening emergency, call <strong>112</strong> first.</p></div>
+      <div className="guide-grid">
+        {firstAid.map((g, i) => (
+          <section className="panel guide-card" key={g.title}>
+            <button type="button" className="guide-toggle" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)}>
+              <span><strong>{g.title}</strong><small>{g.mins} read</small></span><span aria-hidden="true">{open === i ? <Minus /> : <Plus />}</span>
+            </button>
+            {open === i && <ol className="guide-steps">{g.steps.map((step) => <li key={step}>{step}</li>)}</ol>}
+          </section>
+        ))}
+      </div>
+      <p className="demo-note">Guides are general information, not medical advice.</p>
+    </div>
+  );
+}
+
+function Chats() {
+  const threads = [
+    { id: "dispatch", name: "Dispatch desk", role: "Emergency coordination", preview: "Your request is with the nearest unit." },
+    { id: "medic", name: "Medic consult", role: "Demo consult — not a real clinician", preview: "Tell me what happened and when it started." },
+  ] as const;
+  const [activeThread, setActiveThread] = useState<string>("dispatch");
+  const [messages, setMessages] = useState<Record<string, { from: string; text: string }[]>>({
+    dispatch: [{ from: "them", text: "Hello, this is the dispatch desk (demo). Send your location and what happened." }],
+    medic: [{ from: "them", text: "Demo consult only — for real emergencies call 112. What symptoms are you seeing?" }],
+  });
+  const [draft, setDraft] = useState("");
+  function send() {
+    const text = draft.trim(); if (!text) return;
+    setDraft("");
+    setMessages((m) => ({ ...m, [activeThread]: [...(m[activeThread] ?? []), { from: "me", text }] }));
+    setTimeout(() => setMessages((m) => ({ ...m, [activeThread]: [...(m[activeThread] ?? []), { from: "them", text: "Received (demo auto-reply — no real operator is connected yet). Keep the person safe and stay on this screen." }] })), 700);
+  }
+  return (
+    <div className="feature-wrap">
+      <div className="feature-head"><h2>Chats / Consult</h2><p className="muted">Demo chat — messages stay on this device, no real operator yet.</p></div>
+      <div className="chat-layout">
+        <div className="panel chat-threads">
+          {threads.map((t) => (
+            <button type="button" key={t.id} className="chat-thread" aria-pressed={activeThread === t.id} onClick={() => setActiveThread(t.id)}>
+              <span className="chat-avatar" aria-hidden="true">{t.id === "medic" ? <Stethoscope /> : <Headset />}</span>
+              <span><strong>{t.name}</strong><small>{t.role}</small><small>{t.preview}</small></span>
+            </button>
+          ))}
+        </div>
+        <section className="panel chat-box" aria-label="Chat messages">
+          <div className="chat-msgs">
+            {(messages[activeThread] ?? []).map((m, i) => <p key={i} className={`chat-bubble ${m.from}`}>{m.text}</p>)}
+          </div>
+          <div className="chat-send">
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a message…" aria-label="Chat message" onKeyDown={(e) => { if (e.key === "Enter") send(); }} />
+            <button type="button" className="primary" onClick={send}><PaperPlaneTilt aria-hidden="true" /> Send</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Profile() {
+  const [med, setMed] = useState<Medical>(loadMedical);
+  const [saved, setSaved] = useState(false);
+  const field = (label: string, key: keyof Medical, placeholder: string) => (
+    <label>{label}<input value={med[key]} placeholder={placeholder} onChange={(e) => { setMed({ ...med, [key]: e.target.value }); setSaved(false); }} /></label>
+  );
+  return (
+    <div className="feature-wrap">
+      <div className="feature-head"><h2>Profile &amp; Medical ID</h2><p className="muted">Saved only on this device (demo). Shown to responders only in a real deployment.</p></div>
+      <div className="profile-grid">
+        <section className="panel medical-card" aria-label="Medical ID card">
+          <span className="address-kicker">Medical ID</span>
+          <strong className="medical-name">{med.name || "Your name"}</strong>
+          <dl className="medical-dl">
+            <div><dt>Blood</dt><dd>{med.blood || "—"}</dd></div>
+            <div><dt>Allergies</dt><dd>{med.allergies || "—"}</dd></div>
+            <div><dt>Conditions</dt><dd>{med.conditions || "—"}</dd></div>
+            <div><dt>Medication</dt><dd>{med.meds || "—"}</dd></div>
+            <div><dt>Emergency contact</dt><dd>{med.contact || "—"}</dd></div>
+          </dl>
+          <div className="vitals-row">
+            <span>Height<strong>{med.height || "—"}</strong></span>
+            <span>Weight<strong>{med.weight || "—"}</strong></span>
+            <span>Blood pressure<strong>{med.bp || "—"}</strong></span>
+            <span>Pulse<strong>{med.pulse || "—"}</strong></span>
+          </div>
+        </section>
+        <section className="panel profile-form">
+          <div className="form-2col">
+            {field("Full name", "name", "e.g. Adaeze Okafor")}
+            {field("Blood group", "blood", "e.g. O+")}
+            {field("Allergies", "allergies", "e.g. Penicillin")}
+            {field("Conditions", "conditions", "e.g. Asthma")}
+            {field("Medication", "meds", "e.g. Inhaler")}
+            {field("Emergency contact", "contact", "Name + phone")}
+            {field("Height", "height", "e.g. 172 cm")}
+            {field("Weight", "weight", "e.g. 68 kg")}
+            {field("Blood pressure", "bp", "e.g. 120/80")}
+            {field("Pulse", "pulse", "e.g. 72 bpm")}
+          </div>
+          <button type="button" className="primary send-help" onClick={() => { localStorage.setItem("edltp-medical-id", JSON.stringify(med)); setSaved(true); }}>{saved ? <><Check aria-hidden="true" /> Saved</> : "Save Medical ID"}</button>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Hospitals() {
+  return (
+    <section className="panel hospitals-panel">
+      <div className="panel-header"><h2>Nearby hospitals</h2><span className="muted">Demo distances</span></div>
+      <div className="queue-list">
+        {hospitals.map((h) => (
+          <div className="hospital-row" key={h.name}>
+            <span className="hospital-icon" aria-hidden="true"><Hospital /></span>
+            <span className="dispatch-main"><strong>{h.name}</strong><span className="muted">{h.area} · {h.type}</span></span>
+            <span className="hospital-dist">{h.dist}</span>
+          </div>
+        ))}
+      </div>
+      <p className="demo-note">Real Lagos hospitals, demo distances — not live bed/availability data.</p>
+    </section>
+  );
+}
+
 export function Requester({
   api,
   report,
+  section = "home",
+  onSection,
 }: {
   api: Api;
   report: (msg: string) => void;
+  section?: string;
+  onSection?: (section: string) => void;
 }) {
   const [selected, setSelected] = useState("");
-  const [type, setType] = useState("");
+  const [type, setType] = useState("medical_general");
+  const [category, setCategory] = useState("Ambulance");
   const [pin, setPin] = useState<Point>(lagos);
   const [manualPin, setManualPin] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -47,6 +253,10 @@ export function Requester({
   const [note, setNote] = useState("");
   const [moving, setMoving] = useState<{ id: string; point: Point }>();
   const [busy, setBusy] = useState(false);
+  const [forWhom, setForWhom] = useState<"myself" | "someone">("myself");
+  const [otherName, setOtherName] = useState("");
+  const [otherPhone, setOtherPhone] = useState("");
+  const [media, setMedia] = useState<{ url: string; kind: string; name: string }[]>([]);
   const liveGps = useLiveLocation();
 
   useEffect(() => {
@@ -189,7 +399,7 @@ export function Requester({
         z.object({ id: z.uuid() }),
         "/incidents",
         "POST",
-        { ...pin, note, typeCode: selectedType },
+        { ...pin, note: [forWhom === "someone" ? `For someone else: ${otherName || "unnamed"} ${otherPhone}`.trim() : "For myself", note].filter(Boolean).join(" — "), typeCode: selectedType },
         crypto.randomUUID(),
       );
       setSelected(item.id);
@@ -231,22 +441,42 @@ export function Requester({
     setSearchResults([]);
   }
 
+  const home = !selected && section === "home";
   return (
     <>
-      <div className="heading">
-        <div>
-          <h1>Get help</h1>
-          <p className="muted">
-            {liveGps.status === "live"
-              ? "Live GPS connected. Pin an address or track incoming units."
-              : "Search a street address, tap the map, or follow a live response."}
-          </p>
+      {home || (!selected && section !== "home") ? (
+        <div className="rescue-head">
+          <div className="rescue-brand">
+            <span className="rescue-shield" aria-hidden="true">
+              <ShieldPlus weight="fill" aria-hidden="true" />
+            </span>
+            <span>
+              <h1>Rescue Dispatch</h1>
+              <span className="rescue-sub">Emergency service</span>
+            </span>
+          </div>
+          <span className="call-pill" aria-label="Emergency number 112"><PhoneCall aria-hidden="true" /> 112</span>
         </div>
-        <span className={`status-label ${socket.state}`}>
-          {title(socket.state)}
-        </span>
-      </div>
-      <div className="layout">
+      ) : (
+        <div className="heading">
+          <div>
+            <h1>Rescue Dispatch</h1>
+            <p className="muted">Follow your unit live on the map.</p>
+          </div>
+          <span className={`status-label ${socket.state}`}>
+            {title(socket.state)}
+          </span>
+        </div>
+      )}
+      {!selected && section !== "home" ? (
+        <div className="rescue-home"><div className="feature-scroll">
+          {section === "firstaid" && <FirstAid />}
+          {section === "chats" && <Chats />}
+          {section === "profile" && <Profile />}
+        </div></div>
+      ) : (
+      <div className={home ? "rescue-home" : "layout map-sheet-layout"}>
+        {!home && (
         <section className="map-frame">
           <LiveMap
             markers={markers}
@@ -259,8 +489,10 @@ export function Requester({
             onLocate={() => liveGps.locate(report)}
           />
         </section>
-        <div className="stack">
-          <section className="panel">
+        )}
+        <div className={home ? "stack rescue-home-stack" : "stack sheet"}>
+          <section className="panel home-panel">
+            {!home && (
             <div className="panel-header">
               <h2>{current ? "Incident status" : "New emergency"}</h2>
               {current && (
@@ -269,9 +501,70 @@ export function Requester({
                 </span>
               )}
             </div>
+            )}
             {selected && !current && <p role="status">Loading incident…</p>}
             {current ? (
               <>
+                <div className="eta-hero">
+                  <div>
+                    <span className="address-kicker">
+                      {tracked ? `${tracked.unitCode} is coming to you` : "Finding the nearest unit"}
+                    </span>
+                    <div className="eta-big">
+                      {tracked ? etaLabel : "…"}
+                    </div>
+                    <span className="muted">
+                      {tracked
+                        ? road.selectedRoute
+                          ? `${formatDistance(road.selectedRoute.distanceMeters)} away · live on the map`
+                          : "Live on the map above"
+                        : "We will show your unit here"}
+                    </span>
+                  </div>
+                  <span className={`state-text ${statusTone(current.status)}`}>
+                    {title(current.status)}
+                  </span>
+                </div>
+                {!tracked && active(current.status) && (
+                  <div className="awaiting" role="status">
+                    <span className="awaiting-pulse" aria-hidden="true" />
+                    <div><strong>Awaiting responder</strong><p className="muted">We are matching the nearest unit. Stay where you are if it is safe.</p></div>
+                  </div>
+                )}
+                <div className="media-add">
+                  <label className="media-btn">
+                    <Camera aria-hidden="true" /> Add Photo / Video
+                    <input type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { const files = Array.from(e.target.files ?? []); setMedia((m) => [...m, ...files.map((f) => ({ url: URL.createObjectURL(f), kind: f.type.startsWith("video") ? "video" : "image", name: f.name }))]); }} />
+                  </label>
+                  <span className="muted">Preview only (demo) — not uploaded yet.</span>
+                  {media.length > 0 && <div className="media-grid">{media.map((m) => m.kind === "video" ? <video key={m.url} src={m.url} controls /> : <img key={m.url} src={m.url} alt={m.name} />)}</div>}
+                </div>
+                <ol className="stages" aria-label="Request progress">
+                  {["Sent", "Assigned", "En route", "On scene", "Done"].map(
+                    (label, i) => {
+                      const stage =
+                        current.status === "resolved"
+                          ? 4
+                          : current.status === "on_scene"
+                            ? 3
+                            : current.status === "en_route"
+                              ? 2
+                              : ["assigned", "offered"].includes(current.status)
+                                ? 1
+                                : 0;
+                      return (
+                        <li
+                          key={label}
+                          className={
+                            i < stage ? "done" : i === stage ? "current" : ""
+                          }
+                        >
+                          {label}
+                        </li>
+                      );
+                    },
+                  )}
+                </ol>
                 <div className="address-card">
                   <span className="address-kicker">Incident address</span>
                   <strong>{incidentAddress.address}</strong>
@@ -332,8 +625,56 @@ export function Requester({
             ) : (
               !selected && (
                 <>
+                  <p className="sending-from">
+                    <MapPin aria-hidden="true" /> Sending from{" "}
+                    <strong>{incidentAddress.shortAddress || "Lagos"}</strong>
+                    <span className={`status-label ${socket.state}`}>
+                      {title(socket.state)}
+                    </span>
+                  </p>
+                  <div className="for-whom" role="group" aria-label="Who is this request for?">
+                    <button type="button" aria-pressed={forWhom === "myself"} onClick={() => setForWhom("myself")}>Myself</button>
+                    <button type="button" aria-pressed={forWhom === "someone"} onClick={() => setForWhom("someone")}>Someone Else</button>
+                  </div>
+                  {forWhom === "someone" && (
+                    <div className="form-2col for-other">
+                      <label>Their name<input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Person's name" /></label>
+                      <label>Their phone<input value={otherPhone} onChange={(e) => setOtherPhone(e.target.value)} placeholder="Phone (optional)" inputMode="tel" /></label>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="sos-hero"
+                    disabled={!selectedType || busy}
+                    onClick={() => void create()}
+                  >
+                    <span className="sos-kicker">Tap for immediate help</span>
+                    <span className="sos-title">Emergency SOS</span>
+                    <span className="sos-alert" aria-hidden="true"><Siren weight="fill" /></span>
+                  </button>
+                  <div className="request-head">
+                    <h3>Request by type</h3>
+                    <span className="muted">6 services</span>
+                  </div>
+                  <div className="type-grid" role="group" aria-label="Request by type">
+                    {requestTypes.map((item) => (
+                      <button
+                        type="button"
+                        key={item.label}
+                        className={`type-tile tint-${item.tint}`}
+                        aria-pressed={category === item.label}
+                        onClick={() => {
+                          setCategory(item.label);
+                          setType(item.code);
+                        }}
+                      >
+                        <span className="type-icon"><item.Icon aria-hidden="true" /></span>
+                        <span>{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
                   <label>
-                    Emergency type
+                    Emergency detail
                     <select
                       value={selectedType}
                       onChange={(e) => setType(e.target.value)}
@@ -353,6 +694,8 @@ export function Requester({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search street, hospital, or landmark"
+                        autoComplete="street-address"
+                        enterKeyHint="search"
                       />
                     </label>
                     {(searching || searchResults.length > 0) && (
@@ -393,6 +736,7 @@ export function Requester({
                   <label>
                     Optional note
                     <textarea
+                      placeholder="What happened? Any landmark nearby?"
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
                       maxLength={500}
@@ -400,27 +744,27 @@ export function Requester({
                   </label>
                   <div className="row">
                     <button type="button" onClick={gps}>
-                      Use my location
+                      <Crosshair aria-hidden="true" /> Use my location
                     </button>
                     <span className="muted">
-                      Or click anywhere on the map to move the pin.
+                      Search above to change the pin.
                     </span>
                   </div>
                   <button
                     type="button"
-                    className="primary"
+                    className="primary send-help"
                     disabled={!selectedType || busy}
                     onClick={() => void create()}
                   >
-                    Send help request
+                    <PaperPlaneTilt aria-hidden="true" /> Send help request
                   </button>
                 </>
               )
             )}
           </section>
-          <section className="panel">
+          <section className="panel recent-panel">
             <div className="panel-header">
-              <h2>Your incidents</h2>
+              <h2>Recent dispatches</h2>
               <span className="muted mono">
                 {list.value?.incidents.length ?? 0}
               </span>
@@ -435,19 +779,31 @@ export function Requester({
                     key={row.id}
                     onClick={() => setSelected(row.id)}
                   >
-                    <strong>{title(row.type_code)}</strong>
-                    <span>{title(row.status)}</span>
+                    <span className="dispatch-main">
+                      <strong>{title(row.type_code)}</strong>
+                      <span className="muted">{timeAgo(row.created_at)}</span>
+                    </span>
+                    <span className={`status-pill ${statusPill(row.status)}`}>
+                      {title(row.status).toUpperCase()}
+                    </span>
                   </button>
                 ))}
               </div>
             ) : (
               <p className="muted">
-                {list.value ? "No incidents yet." : "Loading incidents…"}
+                {list.value ? "No dispatches yet." : "Loading incidents…"}
               </p>
             )}
           </section>
+          {home && <Hospitals />}
         </div>
       </div>
+      )}
+      <nav className="bottom-nav" aria-label="Requester sections">
+        {([['home','Home',House],['firstaid','First Aid',FirstAidIcon2],['chats','Chats',ChatsIcon2],['profile','Profile',UserCircle]] as const).map(([key,label,Icon]) => (
+          <button type="button" key={key} aria-pressed={section === key && !selected} className={section === key && !selected ? 'active' : ''} onClick={() => { setSelected(''); onSection?.(key); }}><Icon aria-hidden="true" /><span>{label}</span></button>
+        ))}
+      </nav>
     </>
   );
 }

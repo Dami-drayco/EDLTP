@@ -17,6 +17,16 @@ import {
 import { lagos, LiveMap, type Marker } from "./map.js";
 import { useQuery, useStream } from "./live.js";
 import type { Api } from "./api.js";
+import { AmbulanceIcon as Ambulance } from "@phosphor-icons/react/dist/csr/Ambulance";
+import { CheckCircleIcon as CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { CrosshairIcon as Crosshair } from "@phosphor-icons/react/dist/csr/Crosshair";
+import { GaugeIcon as Gauge } from "@phosphor-icons/react/dist/csr/Gauge";
+import { MapPinIcon as MapPin } from "@phosphor-icons/react/dist/csr/MapPin";
+import { PathIcon as Path } from "@phosphor-icons/react/dist/csr/Path";
+import { PowerIcon as Power } from "@phosphor-icons/react/dist/csr/Power";
+import { SirenIcon as Siren } from "@phosphor-icons/react/dist/csr/Siren";
+import { TimerIcon as Timer } from "@phosphor-icons/react/dist/csr/Timer";
+import { XCircleIcon as XCircle } from "@phosphor-icons/react/dist/csr/XCircle";
 
 function unitTone(status: string) {
   if (status === "available") return "nominal";
@@ -220,7 +230,7 @@ export function Responder({
     <>
       <div className="heading">
         <div>
-          <h1>Responder terminal</h1>
+          <h1><Ambulance aria-hidden="true" /> Responder terminal</h1>
           <p className="muted">
             <span className="mono">{unit?.unit_code ?? "Loading unit…"}</span>
             {unit && ` · ${unitAddress.shortAddress}`}
@@ -230,7 +240,7 @@ export function Responder({
           {title(socket.state)}
         </span>
       </div>
-      <div className="layout">
+      <div className="layout map-sheet-layout">
         <section className="map-frame">
           <LiveMap
             markers={markers}
@@ -242,10 +252,10 @@ export function Responder({
             onLocate={() => liveGps.locate(report)}
           />
         </section>
-        <div className="stack">
+        <div className="stack sheet">
           <section className="panel">
             <div className="panel-header">
-              <h2>Duty status</h2>
+              <h2><Gauge aria-hidden="true" /> Duty status</h2>
               {unit && (
                 <span className={`state-text ${unitTone(unit.status)}`}>
                   {title(unit.status)}
@@ -275,10 +285,10 @@ export function Responder({
                       )
                     }
                   >
-                    {unit.status === "offline" ? "Go on duty" : "Go off duty"}
+                    <Power aria-hidden="true" /> {unit.status === "offline" ? "Go on duty" : "Go off duty"}
                   </button>
                   <button type="button" onClick={locate}>
-                    Use my location
+                    <Crosshair aria-hidden="true" /> Use my location
                   </button>
                 </div>
                 <label className="toggle">
@@ -292,10 +302,14 @@ export function Responder({
               </>
             )}
           </section>
-          <section className="panel">
+          <section
+            className={
+              assignment?.status === "offered" ? "panel mission-first" : "panel"
+            }
+          >
             <div className="panel-header">
               <h2>
-                {assignment?.status === "offered"
+                <Siren aria-hidden="true" /> {assignment?.status === "offered"
                   ? "Incoming offer"
                   : "Active mission"}
               </h2>
@@ -311,6 +325,30 @@ export function Responder({
               </p>
             ) : (
               <>
+                <div className="eta-hero">
+                  <div>
+                    <span className="address-kicker">
+                      {assignment.status === "offered"
+                        ? "New request near you"
+                        : "Time to requester"}
+                    </span>
+                    <div className="eta-big">
+                      {road.selectedRoute
+                        ? formatDuration(road.selectedRoute.durationSeconds)
+                        : assignment.distance_m
+                          ? `${(Number(assignment.distance_m) / 1000).toFixed(1)} km`
+                          : "—"}
+                    </div>
+                    <span className="muted">
+                      {road.selectedRoute
+                        ? `${formatDistance(road.selectedRoute.distanceMeters)} · follow the red route`
+                        : "Follow the route on the map"}
+                    </span>
+                  </div>
+                  <span className="state-text nominal">
+                    {title(assignment.status)}
+                  </span>
+                </div>
                 <div className="meta-line">
                   <strong>{title(assignment.type_code)}</strong>
                   {road.selectedRoute ? (
@@ -335,14 +373,14 @@ export function Responder({
                 </div>
                 {destination && (
                   <div className="address-card">
-                    <span className="address-kicker">Requester destination</span>
+                    <span className="address-kicker"><MapPin aria-hidden="true" /> Requester destination</span>
                     <strong>{destinationAddress.address}</strong>
                   </div>
                 )}
                 {assignment.status === "offered" ? (
                   <>
                     <div className="countdown-box">
-                      <span className="muted">Offer window</span>
+                      <span className="muted"><Timer aria-hidden="true" /> Offer window</span>
                       <div className="countdown" role="timer">
                         {seconds} s
                       </div>
@@ -363,7 +401,7 @@ export function Responder({
                             )
                           }
                         >
-                          {title(action)}
+                          {action === "accept" ? <CheckCircle aria-hidden="true" /> : <XCircle aria-hidden="true" />} {title(action)}
                         </button>
                       ))}
                     </div>
@@ -386,7 +424,7 @@ export function Responder({
                     {road.routes.length > 0 && road.selectedRoute && (
                       <div className="divider">
                         <div className="panel-header">
-                          <h3>Turn-by-turn directions</h3>
+                          <h3><Path aria-hidden="true" /> Turn-by-turn directions</h3>
                           <span className="muted tabular">
                             {formatDuration(road.selectedRoute.durationSeconds)}
                           </span>
