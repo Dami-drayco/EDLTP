@@ -122,11 +122,13 @@ app.addHook("onSend", async (request, reply) => {
 engine.registerRoutes(app);
 await app.ready();
 
-const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 65536 });
 interface Feed {
   dispatch(event: WireEvent): void;
 }
 const feeds = new Set<Feed>();
+// Voice-call signaling relay: authenticated sockets by user id.
+const callSockets = new Map<string, Set<(message: object) => void>>();
 const unsubscribe = engine.onEvent((event) => {
   for (const feed of feeds) feed.dispatch(event);
 });
@@ -250,6 +252,7 @@ wss.on("connection", (socket) => {
   );
   socket.on("close", () => {
     feeds.delete(feed);
+    if (session) callSockets.get(session.actor.id)?.delete(send);
     engine.setConnections(wss.clients.size);
     clearTimeout(deadline);
     clearTimeout(heartbeatTimer);
@@ -282,6 +285,9 @@ wss.on("connection", (socket) => {
           () => socket.close(4401, "Access token expired"),
           Math.max(0, session.expiresAt * 1000 - Date.now()),
         );
+        const peers = callSockets.get(session.actor.id) ?? new Set();
+        peers.add(send);
+        callSockets.set(session.actor.id, peers);
         send({ type: "authenticated" });
         return;
       }
@@ -304,6 +310,37 @@ wss.on("connection", (socket) => {
         if (frame.seq > (subscriptions.get(frame.ch) ?? -1)) {
           send({ type: "error", code: "INVALID_ACK", ch: frame.ch });
         }
+      } else if (frame.type === "call") {
+        const targets = engine.callTargets(session.actor, frame);
+        if (!targets) {
+          send({ type: "error", code: "CALL_FORBIDDEN" });
+          return;
+        }
+        engine.recordCallSignal(
+          session.actor,
+          frame,
+          targets.calleeName,
+          targets.userIds.length === 1 ? targets.userIds[0]! : null,
+        );
+        const relay = {
+          type: "call",
+          incidentId: frame.incidentId,
+          callId: frame.callId,
+          from: {
+            id: session.actor.id,
+            name: session.actor.displayName,
+            role: session.actor.role,
+          },
+          signal: frame.signal,
+        };
+        let delivered = 0;
+        for (const userId of targets.userIds)
+          for (const peerSend of callSockets.get(userId) ?? []) {
+            peerSend(relay);
+            delivered += 1;
+          }
+        if (!delivered && frame.signal.kind === "invite")
+          send({ type: "error", code: "CALL_UNREACHABLE" });
       } else if (frame.type === "loc" && unitId) {
         engine.ingestLocation(unitId, frame);
         alive();
