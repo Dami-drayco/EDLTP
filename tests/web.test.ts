@@ -156,6 +156,7 @@ it("completes a live requester, responder and dispatcher handoff and reconnect i
   await requester.getByRole("button", { name: "Send help request" }).click();
   await responder
     .getByRole("heading", { name: "Incoming offer" })
+    .first()
     .waitFor({ timeout: 15000 });
   await responder.getByRole("button", { name: "Accept", exact: true }).click();
   await responder
