@@ -7,6 +7,14 @@ import {
   type Actor,
 } from "../../../../packages/shared/src/auth.js";
 import type { Config } from "../../../../packages/shared/src/config.js";
+import {
+  clearedRefreshCookie,
+  isSameOrigin,
+  isSecureRequest,
+  refreshCookie,
+  refreshCookieValue,
+  wantsCookieSession,
+} from "../../../../packages/shared/src/session-cookie.js";
 import type { connect } from "../../../../packages/db/src/connections.js";
 import { transaction } from "../../../../packages/db/src/transaction.js";
 import { ApiError, authenticate } from "./guards.js";
@@ -24,7 +32,10 @@ const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 const refreshSchema = z.object({
-  refreshToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  refreshToken: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .optional(),
 });
 const userParser = actorSchema.extend({ passwordHash: z.string() });
 const limitScript = `local attempts=redis.call('INCR',KEYS[1])
@@ -58,13 +69,46 @@ export async function registerAuth(
     if (result > (demo ? 1200 : 30))
       throw new ApiError(429, "RATE_LIMITED", "Retry in one minute");
   };
-  const response = async (actor: Actor, refreshToken: string) => ({
-    actor,
-    refreshToken,
-    accessToken: await signAccess(actor, config.JWT_SECRET),
-    expiresIn: accessSeconds,
-  });
-  app.post("/auth/login", { preHandler: rateLimit }, async (request) => {
+  const response = async (
+    request: FastifyRequest,
+    reply: { header(name: string, value: string): unknown },
+    actor: Actor,
+    refreshToken: string,
+  ) => {
+    const cookieSession = wantsCookieSession(request.headers);
+    if (cookieSession)
+      reply.header(
+        "set-cookie",
+        refreshCookie(
+          refreshToken,
+          refreshSeconds,
+          isSecureRequest(request.headers, request.protocol),
+        ),
+      );
+    return {
+      actor,
+      // Browser sessions keep the refresh token in the httpOnly cookie only;
+      // non-browser API clients still receive it in the body.
+      ...(cookieSession ? {} : { refreshToken }),
+      accessToken: await signAccess(actor, config.JWT_SECRET),
+      expiresIn: accessSeconds,
+    };
+  };
+  const presentedRefreshToken = (request: FastifyRequest) => {
+    const { refreshToken } = refreshSchema.parse(request.body ?? {});
+    if (refreshToken) return refreshToken;
+    if (!isSameOrigin(request.headers))
+      throw new ApiError(403, "FORBIDDEN", "Cross-origin request rejected");
+    const cookie = refreshCookieValue(request.headers);
+    if (!cookie)
+      throw new ApiError(
+        401,
+        "INVALID_REFRESH",
+        "Refresh token is expired or revoked",
+      );
+    return cookie;
+  };
+  app.post("/auth/login", { preHandler: rateLimit }, async (request, reply) => {
     const { email, password } = loginSchema.parse(request.body);
     const { rows } = await pool.query(
       'SELECT id,role,display_name AS "displayName",password_hash AS "passwordHash" FROM users WHERE email=$1',
@@ -84,10 +128,10 @@ export async function registerAuth(
       "INSERT INTO refresh_tokens VALUES ($1,$2,now()+$3*interval '1 second')",
       [digest(refreshToken), actor.id, refreshSeconds],
     );
-    return response(actor, refreshToken);
+    return response(request, reply, actor, refreshToken);
   });
-  app.post("/auth/refresh", { preHandler: rateLimit }, async (request) => {
-    const { refreshToken } = refreshSchema.parse(request.body);
+  app.post("/auth/refresh", { preHandler: rateLimit }, async (request, reply) => {
+    const refreshToken = presentedRefreshToken(request);
     const next = opaqueToken();
     const actor = await transaction(pool, async (client) => {
       const { rows } = await client.query(
@@ -110,17 +154,31 @@ export async function registerAuth(
       );
       return owner;
     });
-    return response(actor, next);
+    return response(request, reply, actor, next);
   });
   app.post(
     "/auth/logout",
     { preHandler: rateLimit },
     async (request, reply) => {
-      const { refreshToken } = refreshSchema.parse(request.body);
-      await pool.query("DELETE FROM refresh_tokens WHERE token_hash=$1", [
-        digest(refreshToken),
-      ]);
-      return reply.code(204).send();
+      const { refreshToken: bodyToken } = refreshSchema.parse(
+        request.body ?? {},
+      );
+      if (!bodyToken && !isSameOrigin(request.headers))
+        throw new ApiError(403, "FORBIDDEN", "Cross-origin request rejected");
+      const refreshToken = bodyToken ?? refreshCookieValue(request.headers);
+      if (refreshToken)
+        await pool.query("DELETE FROM refresh_tokens WHERE token_hash=$1", [
+          digest(refreshToken),
+        ]);
+      return reply
+        .header(
+          "set-cookie",
+          clearedRefreshCookie(
+            isSecureRequest(request.headers, request.protocol),
+          ),
+        )
+        .code(204)
+        .send();
     },
   );
   app.post("/auth/ws-ticket", { preHandler: rateLimit }, async (request) =>
