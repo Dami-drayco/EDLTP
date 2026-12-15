@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { z } from "zod";
 import type { Config } from "../../../packages/shared/src/config.js";
 import { coordinates } from "../../../packages/shared/src/location.js";
+import { isValidArea } from "../../../packages/shared/src/nigeria.js";
 import {
   answerOffer,
   createIncident,
@@ -54,8 +55,13 @@ export function registerIncidents(
         severity: z.number().int().min(1).max(3).optional(),
         requesterId: z.uuid().optional(),
         note: z.string().trim().max(500).optional(),
+        stateId: z.string().trim().max(60).optional(),
+        lga: z.string().trim().max(80).optional(),
       })
       .parse(request.body);
+    if ((input.stateId || input.lga) && !isValidArea(input.stateId, input.lga)) {
+      throw new ApiError(422, "INVALID_AREA", "State and LGA must match a Nigerian state and one of its LGAs");
+    }
     if (
       ctx.actor.role === "requester" &&
       input.requesterId &&
@@ -93,20 +99,25 @@ export function registerIncidents(
         status: statuses.optional(),
         typeCode: z.string().max(80).optional(),
         severity: z.coerce.number().int().min(1).max(3).optional(),
+        stateId: z.string().max(60).optional(),
+        lga: z.string().max(80).optional(),
         limit: z.coerce.number().int().min(1).max(100).default(50),
         offset: z.coerce.number().int().nonnegative().default(0),
       })
       .parse(request.query);
     const { rows } = await pool.query(
-      `SELECT id,type_code,severity,status,event_seq AS "asOfSeq",created_at,
+      `SELECT id,type_code,severity,status,event_seq AS "asOfSeq",created_at,state_id,lga,
         ST_Y(location::geometry) AS lat,ST_X(location::geometry) AS lng
         FROM incidents WHERE ($1::incident_status IS NULL OR status=$1)
         AND ($2::text IS NULL OR type_code=$2) AND ($3::int IS NULL OR severity=$3)
-        ORDER BY created_at DESC,id DESC LIMIT $4 OFFSET $5`,
+        AND ($4::text IS NULL OR state_id=$4) AND ($5::text IS NULL OR lga=$5)
+        ORDER BY created_at DESC,id DESC LIMIT $6 OFFSET $7`,
       [
         filter.status,
         filter.typeCode,
         filter.severity,
+        filter.stateId,
+        filter.lga,
         filter.limit,
         filter.offset,
       ],

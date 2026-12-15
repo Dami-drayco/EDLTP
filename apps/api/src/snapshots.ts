@@ -18,7 +18,7 @@ export function registerSnapshots(
         "SELECT last_seq FROM channel_cursors WHERE channel='dispatch:all'",
       );
       const incidents =
-        await client.query(`SELECT id,type_code,severity,status,event_seq,created_at,updated_at,
+        await client.query(`SELECT id,type_code,severity,status,event_seq,created_at,updated_at,state_id,lga,
         ST_Y(location::geometry) AS lat,ST_X(location::geometry) AS lng FROM incidents
         WHERE status NOT IN ('resolved','cancelled') ORDER BY severity DESC,created_at`);
       const responders =
