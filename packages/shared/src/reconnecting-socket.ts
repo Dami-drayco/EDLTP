@@ -1,8 +1,10 @@
 import { z } from "zod";
 import {
+  callMessage,
   channelSchema,
   eventSchema,
   locationEventSchema,
+  type CallMessage,
   type WireEvent,
 } from "./protocol.js";
 
@@ -31,6 +33,7 @@ interface Options {
   refresh: () => Promise<void>;
   snapshot: (channel: string) => Promise<number>;
   onEvent: (event: WireEvent) => void;
+  onCall?: (message: CallMessage) => void;
   onState: (state: "connecting" | "live" | "reconnecting" | "offline") => void;
   onError?: (error: unknown) => void;
   socket?: (url: string) => WebSocket;
@@ -179,6 +182,11 @@ export class ReconnectingSocket {
       this.options.onEvent(item);
       this.sequences.set(item.ch, item.seq);
       this.write({ type: "ack", ch: item.ch, seq: item.seq });
+      return;
+    }
+    const call = callMessage.safeParse(value);
+    if (call.success) {
+      this.options.onCall?.(call.data);
       return;
     }
     const message = control.parse(value);

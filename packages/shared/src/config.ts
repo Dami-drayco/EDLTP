@@ -46,6 +46,11 @@ const schemas = z
     SMS_SIM_PORT: port.default(3102),
     WORKER_PORT: port.default(3103),
     WEB_PORT: port.default(5173),
+    // WebRTC ICE: STUN always; TURN optional (needed on strict NATs).
+    STUN_URLS: z.string().default("stun:stun.l.google.com:19302"),
+    TURN_URL: z.string().optional(),
+    TURN_USERNAME: z.string().optional(),
+    TURN_CREDENTIAL: z.string().optional(),
   })
   .refine(
     ({
@@ -87,3 +92,23 @@ export function loadConfig() {
 }
 
 export type Config = ReturnType<typeof loadConfig>;
+
+export interface IceServer {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+}
+
+/** ICE servers for voice calls: configured STUN, plus TURN when set. */
+export function iceServers(config: Config): IceServer[] {
+  const stun = config.STUN_URLS.split(",").map((u) => u.trim()).filter(Boolean);
+  const servers: IceServer[] = stun.length ? [{ urls: stun }] : [];
+  if (config.TURN_URL) {
+    servers.push({
+      urls: config.TURN_URL.split(",").map((u) => u.trim()).filter(Boolean),
+      ...(config.TURN_USERNAME ? { username: config.TURN_USERNAME } : {}),
+      ...(config.TURN_CREDENTIAL ? { credential: config.TURN_CREDENTIAL } : {}),
+    });
+  }
+  return servers;
+}

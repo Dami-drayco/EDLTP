@@ -44,3 +44,56 @@ export const acknowledgement = z.object({
 // Redis Pub/Sub topics are global across logical databases.
 export const relayTopic = (database = 0) => `edltp:events:${database}`;
 export const replayLimit = 512;
+
+// --- In-app voice calls (WebRTC signaling over the existing socket) ---
+export const callRole = z.enum(["requester", "responder", "dispatcher"]);
+export type CallRole = z.infer<typeof callRole>;
+export const callSignal = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("invite") }),
+  z.object({ kind: z.literal("accept") }),
+  z.object({ kind: z.literal("decline") }),
+  z.object({ kind: z.literal("end") }),
+  z.object({
+    kind: z.literal("offer"),
+    sdp: z.string().min(1).max(20000),
+  }),
+  z.object({
+    kind: z.literal("answer"),
+    sdp: z.string().min(1).max(20000),
+  }),
+  z.object({
+    kind: z.literal("ice"),
+    candidate: z
+      .object({
+        candidate: z.string().max(1000),
+        sdpMid: z.string().max(64).nullable().optional(),
+        sdpMLineIndex: z.number().int().nonnegative().nullable().optional(),
+        usernameFragment: z.string().max(256).nullable().optional(),
+      })
+      .nullable(),
+  }),
+]);
+export type CallSignal = z.infer<typeof callSignal>;
+/** Client -> server. Server authorizes (matched assignment only) and stamps `from`. */
+export const callFrame = z.object({
+  type: z.literal("call"),
+  incidentId: z.uuid(),
+  callId: z.uuid(),
+  toRole: callRole,
+  toUserId: z.uuid().optional(),
+  signal: callSignal,
+});
+export type CallFrame = z.infer<typeof callFrame>;
+/** Server -> client relay. */
+export const callMessage = z.object({
+  type: z.literal("call"),
+  incidentId: z.uuid(),
+  callId: z.uuid(),
+  from: z.object({
+    id: z.uuid(),
+    name: z.string(),
+    role: callRole,
+  }),
+  signal: callSignal,
+});
+export type CallMessage = z.infer<typeof callMessage>;
