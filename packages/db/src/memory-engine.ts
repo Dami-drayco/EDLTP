@@ -1949,6 +1949,7 @@ export class MemoryEngine {
           conn_state: r.conn_state,
           last_seen_at: r.last_seen_at?.toISOString() ?? null,
           version: r.version,
+          capabilities: r.capabilities,
           lat: r.lat,
           lng: r.lng,
         }));

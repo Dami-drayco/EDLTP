@@ -35,7 +35,7 @@ export interface RoadRoute {
   steps: RouteStep[];
 }
 
-const USER_AGENT = "MeridianDispatch/1.0";
+const USER_AGENT = "RescueDispatch/1.0";
 
 const searchCache = new Map<string, { at: number; items: SearchResult[] }>();
 const reverseCache = new Map<string, { at: number; value: ReverseResult }>();
@@ -567,7 +567,7 @@ export async function fetchMapTile(
       try {
         const res = await fetch(url, {
           headers: {
-            "User-Agent": "MeridianDispatch/1.0 (+https://dispatch.local)",
+            "User-Agent": "RescueDispatch/1.0 (+https://dispatch.local)",
             Accept: "image/png,image/*;q=0.8,*/*;q=0.5",
           },
           signal: AbortSignal.timeout(6000),
