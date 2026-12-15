@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, type ComponentType } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { AmbulanceIcon as Ambulance } from "@phosphor-icons/react/dist/csr/Ambulance";
+import { CrosshairIcon as Crosshair } from "@phosphor-icons/react/dist/csr/Crosshair";
+import { MapPinIcon as MapPin } from "@phosphor-icons/react/dist/csr/MapPin";
+import { MinusIcon as Minus } from "@phosphor-icons/react/dist/csr/Minus";
+import { NavigationArrowIcon as NavigationArrow } from "@phosphor-icons/react/dist/csr/NavigationArrow";
+import { PathIcon as Path } from "@phosphor-icons/react/dist/csr/Path";
+import { PlusIcon as Plus } from "@phosphor-icons/react/dist/csr/Plus";
+import { SirenIcon as Siren } from "@phosphor-icons/react/dist/csr/Siren";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { formatDistance, formatDuration, type RoadRoute } from "./geo.js";
@@ -11,6 +20,31 @@ export type Marker = Point & {
   label: string;
   size?: number;
   style: "unit" | "incident" | "pin" | "offline" | "reserved";
+};
+
+type PhosphorIcon = ComponentType<{
+  size?: number;
+  weight?: "regular" | "fill";
+  color?: string;
+  "aria-hidden"?: boolean | "true";
+}>;
+
+/** Render a Phosphor icon into a Leaflet divIcon element (regular, 16px). */
+function phosphorElement(Icon: PhosphorIcon, className: string, background?: string) {
+  const el = document.createElement("span");
+  el.className = className;
+  if (background) el.style.background = background;
+  const root = createRoot(el);
+  root.render(<Icon size={16} weight="regular" color="#fff" aria-hidden="true" />);
+  return { el, root };
+}
+
+const markerIcon: Record<Marker["style"], PhosphorIcon> = {
+  unit: Ambulance,
+  offline: Ambulance,
+  reserved: Ambulance,
+  incident: Siren,
+  pin: MapPin,
 };
 
 function createBadgeElement(
@@ -65,10 +99,11 @@ export function LiveMap({
   const node = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>(null);
   const points = useRef(
-    new Map<string, { marker: L.CircleMarker; animation?: number }>(),
+    new Map<string, { marker: L.Marker; root: Root; style: Marker["style"]; animation?: number }>(),
   );
   const routeLayer = useRef<L.LayerGroup | null>(null);
   const userMarker = useRef<L.Marker | null>(null);
+  const userRoot = useRef<Root | null>(null);
   const fallbackLine = useRef<L.Polyline | null>(null);
   const centeredOnUser = useRef(false);
   const lastFittedKey = useRef<string>("");
@@ -79,8 +114,23 @@ export function LiveMap({
 
   useEffect(() => {
     if (!node.current) return;
-    const instance = L.map(node.current, { zoomControl: false }).setView(lagos, 13);
-    L.control.zoom({ position: "bottomright" }).addTo(instance);
+    const instance = L.map(node.current, {
+      zoomControl: false,
+      attributionControl: true,
+      dragging: true,
+      touchZoom: true,
+      scrollWheelZoom: true,
+      doubleClickZoom: true,
+      boxZoom: false,
+      keyboard: true,
+      inertia: true,
+      worldCopyJump: true,
+      zoomSnap: 0.25,
+      zoomDelta: 0.5,
+      wheelPxPerZoomLevel: 90,
+      tapTolerance: 15,
+    }).setView(lagos, 13);
+    instance.attributionControl.setPrefix(false);
     if (import.meta.env.MODE !== "test") {
       L.tileLayer("/api/geo/tile/{z}/{x}/{y}?v=2", {
         maxZoom: 19,
@@ -96,8 +146,10 @@ export function LiveMap({
     const active = points.current;
     return () => {
       observer.disconnect();
-      for (const entry of active.values())
+      for (const entry of active.values()) {
         if (entry.animation) cancelAnimationFrame(entry.animation);
+        entry.root.unmount();
+      }
       active.clear();
       userMarker.current?.remove();
       userMarker.current = null;
@@ -135,9 +187,13 @@ export function LiveMap({
     const label = document.createElement("span");
     label.className = "user-loc-label";
     label.textContent = "Your location";
-    const dot = document.createElement("span");
-    dot.className = "user-loc-dot";
+    const { el: dot, root: dotRoot } = phosphorElement(
+      NavigationArrow,
+      "user-loc-dot",
+    );
     wrap.append(label, dot);
+    userRoot.current?.unmount();
+    userRoot.current = dotRoot;
 
     userMarker.current = L.marker([userLocation.lat, userLocation.lng], {
       interactive: false,
@@ -158,6 +214,7 @@ export function LiveMap({
     for (const [id, entry] of points.current) {
       if (!markers.some((marker) => marker.id === id)) {
         if (entry.animation) cancelAnimationFrame(entry.animation);
+        entry.root.unmount();
         entry.marker.remove();
         points.current.delete(id);
       }
@@ -175,19 +232,43 @@ export function LiveMap({
       label.textContent = row.label;
       const current = points.current.get(row.id);
       if (!current) {
-        const marker = L.circleMarker(row, {
-          radius: row.size ?? 8,
-          color: "#ffffff",
-          weight: 2.5,
-          fillColor: color,
-          fillOpacity: 1,
+        const { el, root } = phosphorElement(
+          markerIcon[row.style],
+          `map-marker${row.style === "incident" || row.style === "pin" ? " map-marker-lg" : ""}`,
+          color,
+        );
+        const marker = L.marker(row, {
+          icon: L.divIcon({
+            className: "map-marker-icon",
+            html: el,
+            iconSize: [30, 30],
+            iconAnchor: [15, 15],
+          }),
         })
           .addTo(instance)
           .bindTooltip(label);
-        points.current.set(row.id, { marker });
+        points.current.set(row.id, { marker, root, style: row.style });
         continue;
       }
-      current.marker.setStyle({ fillColor: color }).setTooltipContent(label);
+      if (current.style !== row.style) {
+        const { el, root } = phosphorElement(
+          markerIcon[row.style],
+          `map-marker${row.style === "incident" || row.style === "pin" ? " map-marker-lg" : ""}`,
+          color,
+        );
+        current.root.unmount();
+        current.root = root;
+        current.style = row.style;
+        current.marker.setIcon(
+          L.divIcon({
+            className: "map-marker-icon",
+            html: el,
+            iconSize: [30, 30],
+            iconAnchor: [15, 15],
+          }),
+        );
+      }
+      current.marker.setTooltipContent(label);
       const from = current.marker.getLatLng();
       if (from.lat === row.lat && from.lng === row.lng) continue;
       if (current.animation) cancelAnimationFrame(current.animation);
@@ -353,7 +434,7 @@ export function LiveMap({
               }
             }}
           >
-            My location
+            <Crosshair aria-hidden="true" /> My location
           </button>
         )}
         {canFit && (
@@ -362,10 +443,28 @@ export function LiveMap({
             className="map-action-btn"
             onClick={() => fitMap(true)}
           >
-            Fit route
+            <Path aria-hidden="true" /> Fit route
           </button>
         )}
       </div>
+      <span className="map-zoom-controls">
+        <button
+          type="button"
+          className="map-action-btn map-zoom-btn"
+          aria-label="Zoom in"
+          onClick={() => map.current?.zoomIn()}
+        >
+          <Plus aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="map-action-btn map-zoom-btn"
+          aria-label="Zoom out"
+          onClick={() => map.current?.zoomOut()}
+        >
+          <Minus aria-hidden="true" />
+        </button>
+      </span>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { actorSchema } from "../../../packages/shared/src/auth.js";
 
+// The refresh token never reaches JS: it lives in an httpOnly cookie and
+// only the short-lived access token is kept in memory.
 const sessionSchema = z.object({
   actor: actorSchema,
   accessToken: z.string(),
-  refreshToken: z.string(),
 });
 export type Session = z.infer<typeof sessionSchema>;
 
@@ -23,12 +24,14 @@ export class Api {
     key?: string,
   ) {
     const headers: Record<string, string> = {};
+    if (path.startsWith("/auth/")) headers["x-edltp-session"] = "cookie";
     if (body) headers["content-type"] = "application/json";
     if (key) headers["idempotency-key"] = key;
     if (this.current)
       headers.authorization = `Bearer ${this.current.accessToken}`;
     return fetch(`/api${path}`, {
       method,
+      credentials: "same-origin",
       headers,
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -58,23 +61,26 @@ export class Api {
     );
   }
   async logout() {
-    const refreshToken = this.current?.refreshToken;
-    if (refreshToken)
-      await this.data(
-        await this.send("/auth/logout", "POST", { refreshToken }),
-      ).catch(() => {});
+    await this.data(await this.send("/auth/logout", "POST", {})).catch(
+      () => {},
+    );
     this.write(null);
+  }
+  /** Restore a session from the httpOnly refresh cookie after a reload. */
+  async restore() {
+    try {
+      await this.refresh();
+      return true;
+    } catch {
+      return false;
+    }
   }
   refresh() {
     this.pending ??= (async () => {
-      const refreshToken = this.current?.refreshToken;
-      if (!refreshToken) throw new Error("Sign in to continue");
       try {
         this.write(
           sessionSchema.parse(
-            await this.data(
-              await this.send("/auth/refresh", "POST", { refreshToken }),
-            ),
+            await this.data(await this.send("/auth/refresh", "POST", {})),
           ),
         );
       } catch (error) {

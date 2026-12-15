@@ -29,6 +29,8 @@ import {
 } from "../../../packages/shared/src/nigeria.js";
 import { hospitalsForState } from "../../../packages/shared/src/hospitals.js";
 import { useQuery, useStream } from "./live.js";
+import { InstallAppCard } from "./install-app.js";
+import { VoiceCall } from "./call.js";
 import { AmbulanceIcon as Ambulance } from "@phosphor-icons/react/dist/csr/Ambulance";
 import { BuildingsIcon as Buildings } from "@phosphor-icons/react/dist/csr/Buildings";
 import { CameraIcon as Camera } from "@phosphor-icons/react/dist/csr/Camera";
@@ -47,7 +49,6 @@ import { PaperPlaneTiltIcon as PaperPlaneTilt } from "@phosphor-icons/react/dist
 import { PhoneCallIcon as PhoneCall } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { PlusIcon as Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { ShieldPlusIcon as ShieldPlus } from "@phosphor-icons/react/dist/csr/ShieldPlus";
-import { SirenIcon as Siren } from "@phosphor-icons/react/dist/csr/Siren";
 import { StethoscopeIcon as Stethoscope } from "@phosphor-icons/react/dist/csr/Stethoscope";
 import { UserCircleIcon as UserCircle } from "@phosphor-icons/react/dist/csr/UserCircle";
 import { WavesIcon as Waves } from "@phosphor-icons/react/dist/csr/Waves";
@@ -264,9 +265,10 @@ function Profile({ area, onArea }: { area: Area; onArea: (area: Area) => void })
             {field("Blood pressure", "bp", "e.g. 120/80")}
             {field("Pulse", "pulse", "e.g. 72 bpm")}
           </div>
-          <button type="button" className="primary send-help" onClick={() => { localStorage.setItem("edltp-medical-id", JSON.stringify(med)); setSaved(true); }}>{saved ? <><Check aria-hidden="true" /> Saved</> : "Save Medical ID"}</button>
+          <button type="button" className="send-help" onClick={() => { localStorage.setItem("edltp-medical-id", JSON.stringify(med)); setSaved(true); }}>{saved ? <><Check aria-hidden="true" /> Saved</> : "Save Medical ID"}</button>
         </section>
       </div>
+      <InstallAppCard />
     </div>
   );
 }
@@ -318,6 +320,7 @@ export function Requester({
   const [otherPhone, setOtherPhone] = useState("");
   const [media, setMedia] = useState<{ url: string; kind: string; name: string }[]>([]);
   const [area, setArea] = useState<Area>(loadArea);
+  const [showArea, setShowArea] = useState(false);
   function changeArea(next: Area) {
     setArea(next);
     saveArea(next);
@@ -519,12 +522,9 @@ export function Requester({
       {home || (!selected && section !== "home") ? (
         <div className="rescue-head">
           <div className="rescue-brand">
-            <span className="rescue-shield" aria-hidden="true">
-              <ShieldPlus weight="fill" aria-hidden="true" />
-            </span>
             <span>
-              <h1>Rescue Dispatch</h1>
-              <span className="rescue-sub">Emergency service</span>
+              <h1><span className="mobile-title">Rescue Dispatch</span><span className="desktop-title">Request help</span></h1>
+              <span className="rescue-sub">{areaLabel(area.stateId, area.lga)}</span>
             </span>
           </div>
           <span className="call-pill" aria-label="Emergency number 112"><PhoneCall aria-hidden="true" /> 112</span>
@@ -532,7 +532,7 @@ export function Requester({
       ) : (
         <div className="heading">
           <div>
-            <h1>Rescue Dispatch</h1>
+            <h1>Your request</h1>
             <p className="muted">Follow your unit live on the map.</p>
           </div>
           <span className={`status-label ${socket.state}`}>
@@ -597,6 +597,18 @@ export function Requester({
                     {title(current.status)}
                   </span>
                 </div>
+                {tracked && (
+                  <VoiceCall
+                    api={api}
+                    send={socket.send}
+                    incidentId={current.id}
+                    report={report}
+                    peers={[
+                      { role: "responder", label: tracked.firstName ?? tracked.unitCode },
+                      { role: "dispatcher", label: "Dispatch desk" },
+                    ]}
+                  />
+                )}
                 {!tracked && active(current.status) && (
                   <div className="awaiting" role="status">
                     <span className="awaiting-pulse" aria-hidden="true" />
@@ -697,33 +709,25 @@ export function Requester({
             ) : (
               !selected && (
                 <>
-                  <p className="sending-from">
-                    <MapPin aria-hidden="true" /> Sending from{" "}
-                    <strong>{incidentAddress.shortAddress || areaLabel(area.stateId, area.lga)}</strong>
-                    <span className={`status-label ${socket.state}`}>
-                      {title(socket.state)}
+                  <div className="location-card">
+                    <span className="location-icon" aria-hidden="true"><MapPin /></span>
+                    <span className="location-copy">
+                      <span className="location-kicker">Sending from</span>
+                      <strong>{incidentAddress.shortAddress || areaLabel(area.stateId, area.lga)}</strong>
+                      <span className="muted">{areaLabel(area.stateId, area.lga)}</span>
                     </span>
-                  </p>
-                  <AreaSelector area={area} onChange={changeArea} compact />
-                  <div className="for-whom" role="group" aria-label="Who is this request for?">
-                    <button type="button" aria-pressed={forWhom === "myself"} onClick={() => setForWhom("myself")}>Myself</button>
-                    <button type="button" aria-pressed={forWhom === "someone"} onClick={() => setForWhom("someone")}>Someone Else</button>
+                    <button type="button" className="change-btn" aria-expanded={showArea} onClick={() => setShowArea(!showArea)}>Change</button>
                   </div>
-                  {forWhom === "someone" && (
-                    <div className="form-2col for-other">
-                      <label>Their name<input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Person's name" /></label>
-                      <label>Their phone<input value={otherPhone} onChange={(e) => setOtherPhone(e.target.value)} placeholder="Phone (optional)" inputMode="tel" /></label>
-                    </div>
-                  )}
+                  {showArea && <AreaSelector area={area} onChange={changeArea} compact />}
                   <button
                     type="button"
                     className="sos-hero"
                     disabled={!selectedType || busy}
                     onClick={() => void create()}
                   >
-                    <span className="sos-kicker">Tap for immediate help</span>
                     <span className="sos-title">Emergency SOS</span>
-                    <span className="sos-alert" aria-hidden="true"><Siren weight="fill" /></span>
+                    <span className="sos-sub">Tap once. Help is dispatched to your location.</span>
+                    <span className="sos-cta" aria-hidden="true">SEND SOS</span>
                   </button>
                   <div className="request-head">
                     <h3>Request by type</h3>
@@ -746,6 +750,17 @@ export function Requester({
                       </button>
                     ))}
                   </div>
+                  <div className="detail-card">
+                  <div className="for-whom" role="group" aria-label="Who is this request for?">
+                    <button type="button" aria-pressed={forWhom === "myself"} onClick={() => setForWhom("myself")}>Myself</button>
+                    <button type="button" aria-pressed={forWhom === "someone"} onClick={() => setForWhom("someone")}>Someone Else</button>
+                  </div>
+                  {forWhom === "someone" && (
+                    <div className="form-2col for-other">
+                      <label>Their name<input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Person's name" /></label>
+                      <label>Their phone<input value={otherPhone} onChange={(e) => setOtherPhone(e.target.value)} placeholder="Phone (optional)" inputMode="tel" /></label>
+                    </div>
+                  )}
                   <label htmlFor="emergency-detail">
                     Emergency detail
                     <select
@@ -761,6 +776,9 @@ export function Requester({
                       ))}
                     </select>
                   </label>
+                  </div>
+                  <details className="more-details">
+                    <summary>Add street, landmark or note</summary>
                   <div className="search-field">
                     <label>
                       Incident street or landmark
@@ -825,6 +843,7 @@ export function Requester({
                       Search above to change the pin.
                     </span>
                   </div>
+                  </details>
                   <button
                     type="button"
                     className="primary send-help"

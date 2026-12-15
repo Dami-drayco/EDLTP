@@ -17,11 +17,12 @@ import {
   useRoadRoutes,
 } from "./geo.js";
 import { LiveMap, type Marker } from "./map.js";
+import { FloatingPanel } from "./floating-panel.js";
 import { useQuery, useStream } from "./live.js";
+import { VoiceCall } from "./call.js";
 import type { Api } from "./api.js";
 import { NIGERIA_STATES, areaLabel } from "../../../packages/shared/src/nigeria.js";
 import { AmbulanceIcon as Ambulance } from "@phosphor-icons/react/dist/csr/Ambulance";
-import { BroadcastIcon as Broadcast } from "@phosphor-icons/react/dist/csr/Broadcast";
 import { ChatTextIcon as ChatText } from "@phosphor-icons/react/dist/csr/ChatText";
 import { ClipboardTextIcon as ClipboardText } from "@phosphor-icons/react/dist/csr/ClipboardText";
 import { ListChecksIcon as ListChecks } from "@phosphor-icons/react/dist/csr/ListChecks";
@@ -274,10 +275,8 @@ export function Dispatcher({
     <>
       <div className="heading">
         <div>
-          <h1><Broadcast aria-hidden="true" /> Command center</h1>
-          <p className="muted">
-            Monitor live incidents, street locations, and turn-by-turn unit routing.
-          </p>
+          <h1>Dispatch queue</h1>
+          <p className="muted">Filter by state / LGA · 36 states + FCT · 774 LGAs</p>
         </div>
         <span className={`status-label ${socket.state}`}>
           {title(socket.state)}
@@ -340,7 +339,7 @@ export function Dispatcher({
               onLocate={() => liveGps.locate(report)}
             />
           </section>
-          <div className="stack sheet">
+          <FloatingPanel id="dispatcher" label="Dispatcher panel">
             <section className="panel">
               <div className="panel-header">
                 <h2><ListChecks aria-hidden="true" /> Incident queue</h2>
@@ -386,7 +385,7 @@ export function Dispatcher({
                     onChange={(e) => setStateFilter(e.target.value)}
                     aria-label="Filter incidents by state"
                   >
-                    <option value="">All 36 states + FCT</option>
+                    <option value="">All states</option>
                     {NIGERIA_STATES.map((s) => (
                       <option key={s.id} value={s.id}>{s.name}</option>
                     ))}
@@ -429,8 +428,8 @@ export function Dispatcher({
                         <span className="queue-address">{row.state_id ? areaLabel(row.state_id, row.lga) : "Area not set"}</span>
                         <AddressLine api={api} point={pointOf(row)} />
                       </div>
-                      <span>
-                        {title(row.status)} · S{row.severity}
+                      <span className={`status-pill status-${row.status}`}>
+                        {title(row.status).toUpperCase()}
                       </span>
                     </button>
                   ))}
@@ -488,6 +487,19 @@ export function Dispatcher({
                         </span>
                       )}
                     </div>
+                    {currentAssignment &&
+                      ["accepted", "en_route", "on_scene"].includes(currentAssignment.status) && (
+                        <VoiceCall
+                          api={api}
+                          send={socket.send}
+                          incidentId={current.id}
+                          report={report}
+                          peers={[
+                            { role: "requester", label: "Requester" },
+                            { role: "responder", label: currentAssignment.unit_code },
+                          ]}
+                        />
+                      )}
                     {incidentPoint && (
                       <div className="address-card">
                         <span className="address-kicker">
@@ -726,7 +738,7 @@ export function Dispatcher({
                 )}
               </section>
             )}
-          </div>
+          </FloatingPanel>
         </div>
       )}
       {tab === "audit" && (

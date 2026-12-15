@@ -21,6 +21,8 @@ export function useStream(
       refresh: () => api.refresh(),
       snapshot: (channel) => handlers.current.snapshot(channel),
       onEvent: (event) => handlers.current.onEvent(event),
+      onCall: (message) =>
+        window.dispatchEvent(new CustomEvent("edltp-call", { detail: message })),
       onState: setState,
       onError: (error) => handlers.current.onError(String(error)),
     });
@@ -35,7 +37,11 @@ export function useStream(
     (channel: string, cursor: number) => stream.current?.watch(channel, cursor),
     [],
   );
-  return { state, watch, send: (frame: object) => stream.current?.send(frame) };
+  const send = useCallback(
+    (frame: object) => stream.current?.send(frame),
+    [],
+  );
+  return { state, watch, send };
 }
 
 export function useQuery<T>(

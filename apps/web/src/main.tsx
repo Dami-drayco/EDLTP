@@ -15,22 +15,24 @@ import { EyeIcon as Eye } from "@phosphor-icons/react/dist/csr/Eye";
 import { EyeSlashIcon as EyeSlash } from "@phosphor-icons/react/dist/csr/EyeSlash";
 import { FingerprintIcon as Fingerprint } from "@phosphor-icons/react/dist/csr/Fingerprint";
 import { FirstAidIcon as FirstAid } from "@phosphor-icons/react/dist/csr/FirstAid";
+import { ChartBarIcon as ChartBar } from "@phosphor-icons/react/dist/csr/ChartBar";
 import { GaugeIcon as Gauge } from "@phosphor-icons/react/dist/csr/Gauge";
 import { GoogleLogoIcon as GoogleLogo } from "@phosphor-icons/react/dist/csr/GoogleLogo";
 import { HouseIcon as House } from "@phosphor-icons/react/dist/csr/House";
 import { ListChecksIcon as ListChecks } from "@phosphor-icons/react/dist/csr/ListChecks";
 import { LockIcon as Lock } from "@phosphor-icons/react/dist/csr/Lock";
-import { MapTrifoldIcon as MapTrifold } from "@phosphor-icons/react/dist/csr/MapTrifold";
 import { PathIcon as Path } from "@phosphor-icons/react/dist/csr/Path";
 import { PhoneCallIcon as PhoneCall } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { ShieldCheckIcon as ShieldCheck } from "@phosphor-icons/react/dist/csr/ShieldCheck";
 import { ShieldPlusIcon as ShieldPlus } from "@phosphor-icons/react/dist/csr/ShieldPlus";
 import { SignInIcon as SignIn } from "@phosphor-icons/react/dist/csr/SignIn";
 import { SignOutIcon as SignOut } from "@phosphor-icons/react/dist/csr/SignOut";
-import { SirenIcon as Siren } from "@phosphor-icons/react/dist/csr/Siren";
 import { UserIcon as User } from "@phosphor-icons/react/dist/csr/User";
 import { UserCircleIcon as UserCircle } from "@phosphor-icons/react/dist/csr/UserCircle";
 import { UsersIcon as Users } from "@phosphor-icons/react/dist/csr/Users";
+import { MapPinIcon as MapPin } from "@phosphor-icons/react/dist/csr/MapPin";
+import { IconContext } from "@phosphor-icons/react/dist/lib/context";
+import { initInstallCapture, InstallSettings } from "./install-app.js";
 import "./styles.css";
 
 const router = (role: Session["actor"]["role"]) =>
@@ -44,21 +46,22 @@ const demoAccounts = [
 ] as const;
 
 const workspaceTitle: Record<Session["actor"]["role"], string> = {
-  requester: "Requester Desk",
-  responder: "Responder Terminal",
-  dispatcher: "Command Center",
-  admin: "Admin Dashboard",
+  requester: "Requester",
+  responder: "Responder",
+  dispatcher: "Dispatcher",
+  admin: "Admin",
 };
 
 const sideNav: Record<Session["actor"]["role"], { label: string; Icon: typeof House }[]> = {
   requester: [{ label: "Home", Icon: House }, { label: "First Aid", Icon: FirstAid }, { label: "Chats", Icon: Chats }, { label: "Profile", Icon: UserCircle }],
-  responder: [{ label: "Duty status", Icon: Gauge }, { label: "Live map", Icon: MapTrifold }, { label: "Current mission", Icon: Siren }, { label: "Route & directions", Icon: Path }],
-  dispatcher: [{ label: "Incidents", Icon: ListChecks }, { label: "Live map", Icon: MapTrifold }, { label: "Units & assignment", Icon: AmbulanceIcon }, { label: "Audit log", Icon: ClipboardText }, { label: "SMS outbox", Icon: EnvelopeSimple }],
-  admin: [{ label: "Overview", Icon: Gauge }, { label: "Units", Icon: AmbulanceIcon }, { label: "Incidents", Icon: ListChecks }, { label: "Users", Icon: Users }, { label: "Alerts", Icon: Bell }],
+  responder: [{ label: "Duty & mission", Icon: Gauge }],
+  dispatcher: [{ label: "Queue", Icon: ListChecks }, { label: "Audit log", Icon: ClipboardText }, { label: "SMS outbox", Icon: EnvelopeSimple }],
+  admin: [{ label: "Overview", Icon: Gauge }, { label: "Units", Icon: AmbulanceIcon }, { label: "Incidents", Icon: ListChecks }, { label: "Users", Icon: Users }, { label: "Hospitals", Icon: FirstAid }, { label: "Reports", Icon: ChartBar }, { label: "System", Icon: ShieldCheck }, { label: "Alerts", Icon: Bell }],
 };
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
+  const [restoring, setRestoring] = useState(true);
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -72,6 +75,16 @@ function App() {
   const [adminSection, setAdminSection] = useState("overview");
   const api = useMemo(() => new Api(setSession), []);
   useEffect(() => { localStorage.removeItem("edltp-theme"); document.documentElement.removeAttribute("data-theme"); }, []);
+  useEffect(() => {
+    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // Capture the install prompt only; install UI lives in Profile.
+    initInstallCapture();
+  }, []);
+  useEffect(() => {
+    let live = true;
+    void api.restore().finally(() => { if (live) setRestoring(false); });
+    return () => { live = false; };
+  }, [api]);
   const allowed = session ? router(session.actor.role) : "/";
   const [path, setPath] = useState(location.pathname);
 
@@ -121,8 +134,10 @@ function App() {
           )}
         </nav>
         <div className="top-actions">
+          {session && <InstallSettings className="top-settings" />}
           {session && (
             <button
+              aria-label="Sign out"
               type="button"
               onClick={() => {
                 void api.logout();
@@ -130,7 +145,7 @@ function App() {
                 setError("");
               }}
             >
-              <SignOut aria-hidden="true" /> Sign out
+              <SignOut aria-hidden="true" /> <span className="signout-text">Sign out</span>
             </button>
           )}
         </div>
@@ -154,7 +169,11 @@ function App() {
             </nav>
             <div className="side-foot">
               <span className="side-user"><UserCircle aria-hidden="true" /> {session.actor.displayName}</span>
-              <span className="side-call"><PhoneCall aria-hidden="true" /> Emergency · 112</span>
+              <InstallSettings className="side-settings" />
+              <button type="button" className="side-signout" onClick={() => { void api.logout(); go("/"); setError(""); }}>
+                <SignOut aria-hidden="true" /> Sign out
+              </button>
+              <span className="side-coverage">36 states + FCT · 774 LGAs</span>
             </div>
           </aside>
         )}
@@ -171,7 +190,12 @@ function App() {
             </button>
           </div>
         )}
-        {!session ? (
+        {!session && restoring ? (
+          <section className="panel" aria-label="Restoring session">
+            <h1>Restoring session…</h1>
+            <p className="muted">Checking your sign-in.</p>
+          </section>
+        ) : !session ? (
           <section className="auth-split" aria-label={mode === "login" ? "Sign in" : "Sign up"}>
             <aside className="auth-panel">
               <div className="auth-brand">
@@ -186,13 +210,13 @@ function App() {
                 <h2>Help, dispatched<br />in minutes.</h2>
                 <p>One workspace for requesters, responders and the command desk — live from first call to arrival.</p>
               </div>
-              <svg className="auth-route" viewBox="0 0 320 120" fill="none" aria-hidden="true">
-                <path d="M18 96 C80 96 74 34 138 34 S238 84 302 28" stroke="rgba(255,255,255,.75)" strokeWidth="3" strokeDasharray="7 8" strokeLinecap="round"/>
-                <circle cx="18" cy="96" r="8" fill="#fff"/><circle cx="18" cy="96" r="3.5" fill="#c94c4c"/>
-                <circle cx="138" cy="34" r="6" fill="rgba(255,255,255,.85)"/>
-                <path d="M302 12c9 0 15 6.4 15 14.4 0 10.6-15 23.6-15 23.6S287 37 287 26.4C287 18.4 293 12 302 12Z" fill="#fff" transform="translate(-14 0)"/>
-                <circle cx="288" cy="26" r="5" fill="#c94c4c"/>
-              </svg>
+              <div className="auth-route" aria-hidden="true">
+                <span className="auth-route-start"><MapPin aria-hidden="true" /></span>
+                <span className="auth-route-line" />
+                <span className="auth-route-mid"><Path aria-hidden="true" /></span>
+                <span className="auth-route-line" />
+                <span className="auth-route-end"><ShieldPlus weight="fill" aria-hidden="true" /></span>
+              </div>
               <dl className="auth-stats">
                 <div><dt>112</dt><dd>Emergency line</dd></div>
                 <div><dt>Live</dt><dd>Unit tracking</dd></div>
@@ -219,7 +243,7 @@ function App() {
             </div>
             <div className="mobile-auth-head">
               <span className="mobile-auth-logo" aria-hidden="true">
-                <Asterisk weight="bold" aria-hidden="true" />
+                <Asterisk aria-hidden="true" />
               </span>
               <h1>{mode === "login" ? "Welcome Back" : "Create Account"}</h1>
               <p>{mode === "login" ? "Sign in to access emergency services" : "Sign up to access emergency services"}</p>
@@ -271,7 +295,7 @@ function App() {
             </form>
             <div className="mobile-only auth-or" aria-hidden="true"><span>OR</span></div>
             <button type="button" className="mobile-only google-btn" onClick={() => setNotice("Google sign-in is not enabled in this simulation — use a demo account from the icon above.")}>
-              <GoogleLogo className="google-g" weight="bold" aria-hidden="true" /> Sign in with Google
+              <GoogleLogo className="google-g" aria-hidden="true" /> Sign in with Google
             </button>
             <p className="auth-switch">
               {mode === "login" ? (<><span className="desktop-label">New to Rescue Dispatch? </span><span className="mobile-label">Don&apos;t have an account? </span><button type="button" onClick={() => { setMode("signup"); setNotice(""); }}><span className="desktop-label">Create an account</span><span className="mobile-label">Sign Up</span></button></>) : (<><span className="desktop-label">Already registered? </span><span className="mobile-label">Already have an account? </span><button type="button" onClick={() => { setMode("login"); setNotice(""); }}><span className="desktop-label">Sign in</span><span className="mobile-label">Sign In</span></button></>)}
@@ -303,4 +327,8 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <IconContext.Provider value={{ size: 20, weight: "regular" }}>
+    <App />
+  </IconContext.Provider>,
+);

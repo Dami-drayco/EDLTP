@@ -15,9 +15,10 @@ import {
   useRoadRoutes,
 } from "./geo.js";
 import { lagos, LiveMap, type Marker } from "./map.js";
+import { FloatingPanel } from "./floating-panel.js";
 import { useQuery, useStream } from "./live.js";
+import { VoiceCall } from "./call.js";
 import type { Api } from "./api.js";
-import { AmbulanceIcon as Ambulance } from "@phosphor-icons/react/dist/csr/Ambulance";
 import { CheckCircleIcon as CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { CrosshairIcon as Crosshair } from "@phosphor-icons/react/dist/csr/Crosshair";
 import { GaugeIcon as Gauge } from "@phosphor-icons/react/dist/csr/Gauge";
@@ -230,7 +231,7 @@ export function Responder({
     <>
       <div className="heading">
         <div>
-          <h1><Ambulance aria-hidden="true" /> Responder terminal</h1>
+          <h1>{assignment?.status === "offered" ? "Incoming offer" : assignment ? "En route" : "Responder"}</h1>
           <p className="muted">
             <span className="mono">{unit?.unit_code ?? "Loading unit…"}</span>
             {unit && ` · ${unitAddress.shortAddress}`}
@@ -252,7 +253,7 @@ export function Responder({
             onLocate={() => liveGps.locate(report)}
           />
         </section>
-        <div className="stack sheet">
+        <FloatingPanel id="responder" label="Responder panel">
           <section className="panel">
             <div className="panel-header">
               <h2><Gauge aria-hidden="true" /> Duty status</h2>
@@ -330,7 +331,9 @@ export function Responder({
                     <span className="address-kicker">
                       {assignment.status === "offered"
                         ? "New request near you"
-                        : "Time to requester"}
+                        : road.selectedRoute
+                          ? "Time to requester"
+                          : "Distance to requester"}
                     </span>
                     <div className="eta-big">
                       {road.selectedRoute
@@ -349,6 +352,18 @@ export function Responder({
                     {title(assignment.status)}
                   </span>
                 </div>
+                {["accepted", "en_route", "on_scene"].includes(assignment.status) && (
+                  <VoiceCall
+                    api={api}
+                    send={socket.send}
+                    incidentId={assignment.incident_id}
+                    report={report}
+                    peers={[
+                      { role: "requester", label: "Requester" },
+                      { role: "dispatcher", label: "Dispatch desk" },
+                    ]}
+                  />
+                )}
                 <div className="meta-line">
                   <strong>{title(assignment.type_code)}</strong>
                   {road.selectedRoute ? (
@@ -467,7 +482,7 @@ export function Responder({
               </>
             )}
           </section>
-        </div>
+        </FloatingPanel>
       </div>
     </>
   );
