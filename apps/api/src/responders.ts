@@ -66,7 +66,7 @@ export function registerResponders(
     allowRole(actor, "dispatcher", "admin");
     return transaction(pool, async (client) => {
       const { rows } = await client.query(`
-        SELECT id,unit_code,kind,status,conn_state,last_seen_at,version,
+        SELECT id,unit_code,kind,status,conn_state,last_seen_at,version,capabilities,
         ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lng
         FROM responders ORDER BY unit_code`);
       await audit(client, {
