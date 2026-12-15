@@ -1,10 +1,15 @@
 # Emergency Dispatch and Live Tracking Platform
 
-A local emergency dispatch simulation. A requester reports an incident, the worker ranks and offers it to a qualified unit, and the requester tracks the response. Dispatchers can monitor the queue, intervene, and inspect the audit trail and simulated SMS outbox.
+A local emergency dispatch simulation covering all 36 Nigeria states + FCT and 774 LGAs. A requester sends an SOS, the matching engine ranks and offers it to a qualified unit, and the requester tracks the response with a road route and ETA. Dispatchers monitor the queue and intervene; admins manage users/units, hospitals, system health and reports. **Testing phase — not launched or hosted.** Design source: Figma "EDLTP Rescue Dispatch UI". See [docs/PRD.md](docs/PRD.md) for what is built and what is not.
+
+## Two ways to run
+
+1. **Demo mode (quickest):** `pnpm install && pnpm dev` — one Node process on http://127.0.0.1:3000 with an in-memory seeded engine. No PostgreSQL or Redis needed; data resets on restart.
+2. **Full stack:** native PostgreSQL + PostGIS and Redis 7 with separate API/gateway/worker/SMS-simulator processes (ports 3100–3103). This is what CI and the integration tests use. There is no Docker setup in this repo.
 
 ## Local prerequisites
 
-Use Node.js 22, pnpm 11, PostgreSQL 16 with its matching PostGIS extension, and Redis 7. PostgreSQL 17 was approved for the rebuild workspace and is accepted by bootstrap. The test suite also requires Chromium or Chrome.
+Use Node.js 22, pnpm 9, PostgreSQL 16 with its matching PostGIS extension, and Redis 7. PostgreSQL 17 was approved for the rebuild workspace and is accepted by bootstrap. The test suite also requires Chromium or Chrome.
 
 ### Ubuntu 24.04, including Windows with WSL 2
 
@@ -37,10 +42,10 @@ Leave Redis running in that terminal. Use its matching `redis-cli` to check read
 
 ## Start the app
 
-Install pnpm 11.25.0 if your Node setup does not already provide it.
+Install pnpm 9 if your Node setup does not already provide it (CI pins pnpm 9, lockfile v9.0).
 
 ```sh
-npm install --global pnpm@11.25.0
+npm install --global pnpm@9
 git clone https://github.com/Dami-drayco/EDLTP.git
 cd EDLTP
 cp .env.example .env
@@ -58,7 +63,7 @@ pnpm install && pnpm bootstrap && pnpm db:reset && pnpm dev
 
 `db:reset` drops and reseeds the local `dispatch` database. For subsequent starts with existing demo data, use `pnpm db:migrate && pnpm dev`. `pnpm bootstrap` creates both `dispatch` and `dispatch_test` and enables PostGIS and pgcrypto. Tests use `dispatch_test` and Redis DB 1. Development uses `dispatch` and Redis DB 0.
 
-Open **http://127.0.0.1:5173** on your machine. The API, gateway, simulated SMS service, and worker listen on ports 3100–3103 by default. Vite serves the browser and proxies REST and WebSocket requests.
+For the full stack, the API, gateway, simulated SMS service, and worker listen on ports 3100–3103 by default. For demo mode, `pnpm dev` serves everything (web, `/api`, WebSocket) on **http://127.0.0.1:3000**.
 
 ## Demo accounts
 
@@ -72,7 +77,7 @@ The example demo password is `example-demo-only`. All accounts are synthetic.
 | Dispatcher | `dispatcher1@dispatch.example.test` |
 | Admin | `admin1@dispatch.example.test` |
 
-Open separate tabs for each role. Bring the responder on duty and allow up to five seconds for its first location to reach PostgreSQL before sending a nearby medical request. The [five-minute demo](docs/demo.md) walks through acceptance, tracking, forced disconnect, and recovery.
+Open separate tabs for each role. Bring the responder on duty before sending a nearby medical request (seeded units are around Lagos; state/LGA selection covers all Nigeria). Refreshing the page keeps you logged in (httpOnly refresh cookie). The app is an installable PWA — Add to Home Screen from Chrome/Safari; the Install card lives in requester Profile. The [five-minute demo](docs/demo.md) walks through acceptance, tracking, forced disconnect, and recovery.
 
 ## Verify or simulate
 
@@ -102,7 +107,8 @@ The full verification report runs the suite and the 20-run matrix. Allow several
 - **Database or Redis readiness fails.** Verify both service ports and the URLs in `.env`. Bootstrap requires an administrator who can create databases and extensions. The application connects with the configured unprivileged role.
 - **PostGIS extension missing.** Install the extension built for the selected PostgreSQL major version, then rerun `pnpm bootstrap`.
 - **A medical request stays unmatched.** Bring an eligible ambulance on duty and wait for its location to flush. Check the incident type’s required capabilities and the request coordinates. The seeded units are in Lagos.
-- **The page opens with a blank basemap.** Leaflet’s OpenStreetMap tiles require an internet connection. Incident pins and live positions still come from your local stack.
+- **The page opens with a blank basemap.** Leaflet’s OpenStreetMap tiles and OSRM routing require an internet connection; without it, routes fall back to a direct corridor. Incident pins and live positions still come from your local stack.
+- **Demo data disappeared.** Demo mode is in-memory and reseeds on restart; use the full stack for persistent data.
 - **Browser verification fails to launch.** Install Chromium or Chrome and point `CHROMIUM_PATH` at the executable. On macOS, Chrome typically lives at `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`.
 
 See the [architecture](docs/architecture.md), [decisions](docs/DECISIONS.md), and [review guide](docs/review.md) for implementation details.
