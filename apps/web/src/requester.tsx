@@ -20,6 +20,14 @@ import {
   type SearchResult,
 } from "./geo.js";
 import type { Api } from "./api.js";
+import {
+  NIGERIA_LGA_COUNT,
+  NIGERIA_STATES,
+  NIGERIA_STATE_COUNT,
+  areaLabel,
+  stateById,
+} from "../../../packages/shared/src/nigeria.js";
+import { hospitalsForState } from "../../../packages/shared/src/hospitals.js";
 import { useQuery, useStream } from "./live.js";
 import { AmbulanceIcon as Ambulance } from "@phosphor-icons/react/dist/csr/Ambulance";
 import { BuildingsIcon as Buildings } from "@phosphor-icons/react/dist/csr/Buildings";
@@ -89,13 +97,60 @@ const firstAid = [
   { title: "Fainting / collapse", mins: "1 min", steps: ["Lay the person flat and raise their legs.", "Loosen tight clothing, keep them warm.", "If not breathing normally, start CPR and call 112.", "Do not give food or drink until fully recovered."] },
 ] as const;
 
-const hospitals = [
-  { name: "Lagos University Teaching Hospital (LUTH)", area: "Idi-Araba, Surulere", dist: "Demo · 4.2 km", type: "Teaching hospital · Emergency" },
-  { name: "Lagos State University Teaching Hospital (LASUTH)", area: "Ikeja", dist: "Demo · 11.8 km", type: "Teaching hospital · Emergency" },
-  { name: "National Orthopaedic Hospital", area: "Igbobi, Yaba", dist: "Demo · 5.6 km", type: "Orthopaedic · Trauma" },
-  { name: "Federal Medical Centre", area: "Ebute Metta", dist: "Demo · 3.1 km", type: "General hospital · Emergency" },
-  { name: "Island Maternity Hospital", area: "Lagos Island", dist: "Demo · 2.4 km", type: "Maternity · Emergency" },
-] as const;
+export interface Area { stateId: string; lga: string }
+const defaultArea: Area = { stateId: "lagos", lga: "Ikeja" };
+function loadArea(): Area {
+  try {
+    const saved = JSON.parse(localStorage.getItem("edltp-area") ?? "{}") as Partial<Area>;
+    const state = stateById(saved.stateId);
+    if (state && saved.lga && state.lgas.includes(saved.lga))
+      return { stateId: state.id, lga: saved.lga };
+  } catch { /* fall through */ }
+  return defaultArea;
+}
+function saveArea(area: Area) {
+  try { localStorage.setItem("edltp-area", JSON.stringify(area)); } catch { /* demo */ }
+}
+
+function AreaSelector({ area, onChange, compact = false }: {
+  area: Area; onChange: (area: Area) => void; compact?: boolean;
+}) {
+  const state = stateById(area.stateId) ?? NIGERIA_STATES[0]!;
+  return (
+    <div className={compact ? "area-selector compact" : "area-selector"}>
+      <label>
+        State
+        <select
+          aria-label="State"
+          value={area.stateId}
+          onChange={(e) => {
+            const next = stateById(e.target.value);
+            if (next) onChange({ stateId: next.id, lga: next.lgas[0] ?? "" });
+          }}
+        >
+          {NIGERIA_STATES.map((s) => (
+            <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        LGA
+        <select
+          aria-label="Local Government Area"
+          value={area.lga}
+          onChange={(e) => onChange({ stateId: area.stateId, lga: e.target.value })}
+        >
+          {state.lgas.map((lga) => (
+            <option key={lga} value={lga}>{lga}</option>
+          ))}
+        </select>
+      </label>
+      <p className="muted area-coverage">
+        Covering all {NIGERIA_STATE_COUNT} states/FCT · {NIGERIA_LGA_COUNT} LGAs · {state.name} capital {state.capital}
+      </p>
+    </div>
+  );
+}
 
 type Medical = { name: string; blood: string; allergies: string; conditions: string; meds: string; contact: string; height: string; weight: string; bp: string; pulse: string };
 const emptyMedical: Medical = { name: "", blood: "", allergies: "", conditions: "", meds: "", contact: "", height: "", weight: "", bp: "", pulse: "" };
@@ -166,7 +221,7 @@ function Chats() {
   );
 }
 
-function Profile() {
+function Profile({ area, onArea }: { area: Area; onArea: (area: Area) => void }) {
   const [med, setMed] = useState<Medical>(loadMedical);
   const [saved, setSaved] = useState(false);
   const field = (label: string, key: keyof Medical, placeholder: string) => (
@@ -185,6 +240,7 @@ function Profile() {
             <div><dt>Conditions</dt><dd>{med.conditions || "—"}</dd></div>
             <div><dt>Medication</dt><dd>{med.meds || "—"}</dd></div>
             <div><dt>Emergency contact</dt><dd>{med.contact || "—"}</dd></div>
+            <div><dt>Area</dt><dd>{areaLabel(area.stateId, area.lga)}</dd></div>
           </dl>
           <div className="vitals-row">
             <span>Height<strong>{med.height || "—"}</strong></span>
@@ -194,6 +250,8 @@ function Profile() {
           </div>
         </section>
         <section className="panel profile-form">
+          <h3>Your area</h3>
+          <AreaSelector area={area} onChange={onArea} />
           <div className="form-2col">
             {field("Full name", "name", "e.g. Adaeze Okafor")}
             {field("Blood group", "blood", "e.g. O+")}
@@ -213,20 +271,22 @@ function Profile() {
   );
 }
 
-function Hospitals() {
+function Hospitals({ area }: { area: Area }) {
+  const state = stateById(area.stateId);
+  const list = hospitalsForState(area.stateId);
   return (
     <section className="panel hospitals-panel">
-      <div className="panel-header"><h2>Nearby hospitals</h2><span className="muted">Demo distances</span></div>
+      <div className="panel-header"><h2>Hospitals in {state?.name ?? "Nigeria"}</h2><span className="muted">{area.lga}</span></div>
       <div className="queue-list">
-        {hospitals.map((h) => (
+        {list.map((h) => (
           <div className="hospital-row" key={h.name}>
             <span className="hospital-icon" aria-hidden="true"><Hospital /></span>
             <span className="dispatch-main"><strong>{h.name}</strong><span className="muted">{h.area} · {h.type}</span></span>
-            <span className="hospital-dist">{h.dist}</span>
+            <span className="hospital-dist">{h.demo ? "Demo" : state?.capital}</span>
           </div>
         ))}
       </div>
-      <p className="demo-note">Real Lagos hospitals, demo distances — not live bed/availability data.</p>
+      <p className="demo-note">Filtered to {state?.name}. Demo listings are labelled — not live bed/availability data.</p>
     </section>
   );
 }
@@ -257,6 +317,18 @@ export function Requester({
   const [otherName, setOtherName] = useState("");
   const [otherPhone, setOtherPhone] = useState("");
   const [media, setMedia] = useState<{ url: string; kind: string; name: string }[]>([]);
+  const [area, setArea] = useState<Area>(loadArea);
+  function changeArea(next: Area) {
+    setArea(next);
+    saveArea(next);
+    const state = stateById(next.stateId);
+    // Only recentre on the state centroid when there is no live GPS pin;
+    // never override a real GPS location just because the area changed.
+    if (state && !liveGps.point) {
+      setManualPin(true);
+      setPin({ lat: state.lat, lng: state.lng });
+    }
+  }
   const liveGps = useLiveLocation();
 
   useEffect(() => {
@@ -399,7 +471,7 @@ export function Requester({
         z.object({ id: z.uuid() }),
         "/incidents",
         "POST",
-        { ...pin, note: [forWhom === "someone" ? `For someone else: ${otherName || "unnamed"} ${otherPhone}`.trim() : "For myself", note].filter(Boolean).join(" — "), typeCode: selectedType },
+        { ...pin, stateId: area.stateId, lga: area.lga, note: [`${area.lga}, ${stateById(area.stateId)?.name ?? area.stateId}`, forWhom === "someone" ? `For someone else: ${otherName || "unnamed"} ${otherPhone}`.trim() : "For myself", note].filter(Boolean).join(" — "), typeCode: selectedType },
         crypto.randomUUID(),
       );
       setSelected(item.id);
@@ -472,7 +544,7 @@ export function Requester({
         <div className="rescue-home"><div className="feature-scroll">
           {section === "firstaid" && <FirstAid />}
           {section === "chats" && <Chats />}
-          {section === "profile" && <Profile />}
+          {section === "profile" && <Profile area={area} onArea={changeArea} />}
         </div></div>
       ) : (
       <div className={home ? "rescue-home" : "layout map-sheet-layout"}>
@@ -627,11 +699,12 @@ export function Requester({
                 <>
                   <p className="sending-from">
                     <MapPin aria-hidden="true" /> Sending from{" "}
-                    <strong>{incidentAddress.shortAddress || "Lagos"}</strong>
+                    <strong>{incidentAddress.shortAddress || areaLabel(area.stateId, area.lga)}</strong>
                     <span className={`status-label ${socket.state}`}>
                       {title(socket.state)}
                     </span>
                   </p>
+                  <AreaSelector area={area} onChange={changeArea} compact />
                   <div className="for-whom" role="group" aria-label="Who is this request for?">
                     <button type="button" aria-pressed={forWhom === "myself"} onClick={() => setForWhom("myself")}>Myself</button>
                     <button type="button" aria-pressed={forWhom === "someone"} onClick={() => setForWhom("someone")}>Someone Else</button>
@@ -781,7 +854,7 @@ export function Requester({
                   >
                     <span className="dispatch-main">
                       <strong>{title(row.type_code)}</strong>
-                      <span className="muted">{timeAgo(row.created_at)}</span>
+                      <span className="muted">{row.state_id ? `${areaLabel(row.state_id, row.lga)} · ` : ""}{timeAgo(row.created_at)}</span>
                     </span>
                     <span className={`status-pill ${statusPill(row.status)}`}>
                       {title(row.status).toUpperCase()}
@@ -795,7 +868,7 @@ export function Requester({
               </p>
             )}
           </section>
-          {home && <Hospitals />}
+          {home && <Hospitals area={area} />}
         </div>
       </div>
       )}

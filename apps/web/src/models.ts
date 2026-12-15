@@ -14,6 +14,8 @@ export const detail = cursor.extend({
   typeCode: z.string(),
   status: z.string(),
   severity: z.number(),
+  state_id: z.string().nullable().optional(),
+  lga: z.string().nullable().optional(),
   location: point.optional(),
   tracking: z
     .object({
@@ -51,6 +53,8 @@ export const incident = z.object({
   created_at: z.string(),
   lat: z.number().optional(),
   lng: z.number().optional(),
+  state_id: z.string().nullable().optional(),
+  lga: z.string().nullable().optional(),
 });
 export const unit = z.object({
   id: z.uuid(),

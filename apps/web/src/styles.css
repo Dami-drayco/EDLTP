@@ -1732,3 +1732,13 @@ button.send-help{min-height:48px;font-size:.95rem;font-weight:700;border-radius:
   .admin-acc.open .panel-header{margin-bottom:.6rem}
   .admin-acc{padding:.8rem .95rem}
 }
+
+/* Nigeria state/LGA selector */
+.area-selector{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.35rem 0 .65rem}
+.area-selector label{display:grid;gap:.3rem;font-size:.78rem;font-weight:650}
+.area-selector select{width:100%;min-height:42px;border:1px solid var(--border,#e4e4e7);border-radius:10px;background:#fff;padding:.45rem .6rem;font:inherit;font-size:.9rem}
+.area-coverage{grid-column:1/-1;margin:0;font-size:.74rem}
+.area-selector.compact{margin-bottom:.5rem}
+.admin-state-filter{display:grid;gap:.3rem;font-size:.78rem;font-weight:650;margin:.5rem 0}
+.admin-state-filter select{min-height:40px;border:1px solid var(--border,#e4e4e7);border-radius:10px;background:#fff;padding:.4rem .6rem;font:inherit}
+@media (max-width:520px){.area-selector{grid-template-columns:1fr 1fr;gap:.45rem}.area-selector select{font-size:.82rem;padding:.4rem}}

@@ -4,6 +4,7 @@ import { auditRows, dispatchSnapshot, smsRows, title } from "./models.js";
 import { useQuery } from "./live.js";
 import { LiveMap, type Marker } from "./map.js";
 import type { Api } from "./api.js";
+import { NIGERIA_LGA_COUNT, NIGERIA_STATES, NIGERIA_STATE_COUNT, areaLabel } from "../../../packages/shared/src/nigeria.js";
 import { AmbulanceIcon as Ambulance } from "@phosphor-icons/react/dist/csr/Ambulance";
 import { BellIcon as Bell } from "@phosphor-icons/react/dist/csr/Bell";
 import { CaretDownIcon as CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
@@ -51,6 +52,7 @@ export function Admin({ api, report, section, onSection }: {
   const auditQ = useQuery(() => api.request(auditRows, "/audit?limit=20"), report, [api]);
   const smsQ = useQuery(() => api.request(smsRows, "/sms/outbox"), report, [api]);
   const [query, setQuery] = useState("");
+  const [stateFilter, setStateFilter] = useState("");
   const [modal, setModal] = useState<Modal>(null);
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState<Record<string, string>>({});
@@ -72,7 +74,9 @@ export function Admin({ api, report, section, onSection }: {
   const q = query.trim().toLowerCase();
   const shownUnits = units.filter((u) => !q || `${u.unit_code} ${u.kind} ${u.status}`.toLowerCase().includes(q));
   const shownUsers = users.filter((u) => !q || `${u.display_name} ${u.email} ${u.role}`.toLowerCase().includes(q));
-  const shownIncidents = incidents.filter((i) => !q || `${i.type_code} ${i.status}`.toLowerCase().includes(q));
+  const shownIncidents = incidents.filter((i) =>
+    (!stateFilter || i.state_id === stateFilter) &&
+    (!q || `${i.type_code} ${i.status} ${areaLabel(i.state_id, i.lga)}`.toLowerCase().includes(q)));
   const unmatched = incidents.filter((i) => i.status === "unmatched");
   const notifications = useMemo(() => [
     ...unmatched.map((i) => ({ id: `u-${i.id}`, tone: "alert", head: "Unmatched incident", body: `${title(i.type_code)} · severity ${i.severity} needs a unit`, time: i.created_at })),
@@ -140,7 +144,7 @@ export function Admin({ api, report, section, onSection }: {
         <div>
           <p className="admin-eyebrow">Rescue Dispatch</p>
           <h1>Admin dashboard</h1>
-          <p className="muted">Units, people, incidents and system activity in one place.</p>
+          <p className="muted">Units, people, incidents and system activity in one place. Covering all {NIGERIA_STATE_COUNT} states/FCT · {NIGERIA_LGA_COUNT} LGAs.</p>
         </div>
         <div className="admin-head-actions">
           <label className="admin-search"><MagnifyingGlass aria-hidden="true" />
@@ -210,12 +214,19 @@ export function Admin({ api, report, section, onSection }: {
         {show("incidents") && (
           <section className={acc("incidents") + " admin-wide"}>
             <div className="panel-header"><h2><ListChecks aria-hidden="true" /> Incidents</h2><span className="muted mono">{shownIncidents.length} active</span><Chevron id="incidents" label="Incidents" /></div>
+            <label className="admin-state-filter">State
+              <select value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} aria-label="Filter incidents by state">
+                <option value="">All 36 states + FCT</option>
+                {NIGERIA_STATES.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.lgas.length} LGAs)</option>)}
+              </select>
+            </label>
             <div className="admin-table-wrap"><table className="admin-table">
-              <thead><tr><th>Incident</th><th>Severity</th><th>Status</th><th>Created</th></tr></thead>
+              <thead><tr><th>Incident</th><th>Area</th><th>Severity</th><th>Status</th><th>Created</th></tr></thead>
               <tbody>
                 {shownIncidents.slice(0, section === "incidents" ? 40 : 8).map((i) => (
                   <tr key={i.id}>
                     <td><strong>{title(i.type_code)}</strong><small className="mono">{i.id.slice(0, 8)}</small></td>
+                    <td>{i.state_id ? areaLabel(i.state_id, i.lga) : "—"}</td>
                     <td><span className={`admin-pill pill-sev-${i.severity}`}>S{i.severity}</span></td>
                     <td><span className={pill(i.status)}>{title(i.status)}</span></td>
                     <td>{ago(i.created_at)}</td>

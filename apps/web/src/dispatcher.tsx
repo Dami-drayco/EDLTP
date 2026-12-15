@@ -19,6 +19,7 @@ import {
 import { LiveMap, type Marker } from "./map.js";
 import { useQuery, useStream } from "./live.js";
 import type { Api } from "./api.js";
+import { NIGERIA_STATES, areaLabel } from "../../../packages/shared/src/nigeria.js";
 import { AmbulanceIcon as Ambulance } from "@phosphor-icons/react/dist/csr/Ambulance";
 import { BroadcastIcon as Broadcast } from "@phosphor-icons/react/dist/csr/Broadcast";
 import { ChatTextIcon as ChatText } from "@phosphor-icons/react/dist/csr/ChatText";
@@ -92,6 +93,7 @@ export function Dispatcher({
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
   const [severity, setSeverity] = useState("");
+  const [stateFilter, setStateFilter] = useState("");
   const [tab, setTab] = useState("incidents");
   const [reason, setReason] = useState("");
   const [target, setTarget] = useState("");
@@ -152,7 +154,8 @@ export function Dispatcher({
     (row) =>
       (!status || row.status === status) &&
       (!type || row.type_code === type) &&
-      (!severity || row.severity === +severity),
+      (!severity || row.severity === +severity) &&
+      (!stateFilter || row.state_id === stateFilter),
   );
 
   const markers: Marker[] = [];
@@ -377,6 +380,19 @@ export function Dispatcher({
                   </select>
                 </label>
                 <label>
+                  State
+                  <select
+                    value={stateFilter}
+                    onChange={(e) => setStateFilter(e.target.value)}
+                    aria-label="Filter incidents by state"
+                  >
+                    <option value="">All 36 states + FCT</option>
+                    {NIGERIA_STATES.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
                   Severity
                   <select
                     value={severity}
@@ -410,6 +426,7 @@ export function Dispatcher({
                     >
                       <div className="queue-title">
                         <strong>{title(row.type_code)}</strong>
+                        <span className="queue-address">{row.state_id ? areaLabel(row.state_id, row.lga) : "Area not set"}</span>
                         <AddressLine api={api} point={pointOf(row)} />
                       </div>
                       <span>
