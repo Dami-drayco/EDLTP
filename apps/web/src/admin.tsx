@@ -271,7 +271,7 @@ export function Admin({ api, report, section, onSection }: {
                   </tr>))}
               </tbody>
             </table></div>
-            {snap.value && !shownIncidents.length && <p className="muted admin-empty"><CheckCircle aria-hidden="true" /> No active incidents. All clear.</p>}
+            {snap.value && !shownIncidents.length && <p className="muted admin-empty empty-state"><CheckCircle aria-hidden="true" /> No active incidents. All clear.</p>}
             {!snap.value && <p className="muted">Loading incidents…</p>}
           </section>
         )}
@@ -279,13 +279,13 @@ export function Admin({ api, report, section, onSection }: {
         {show("alerts") && (
           <section className={acc("notifications") + ""}>
             <div className="panel-header"><h2><Bell aria-hidden="true" /> Notifications</h2><span className="muted mono">{notifications.length}</span><Chevron id="notifications" label="Notifications" /></div>
-            {notifications.map((n) => (
-              <div className="admin-row admin-note" key={n.id}>
+            {notifications.map((n, i) => (
+              <div className="admin-row admin-note" key={n.id} style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }}>
                 <span className={`admin-avatar ${n.tone === "alert" ? "admin-avatar-alert" : ""}`}>{n.tone === "alert" ? <Warning aria-hidden="true" /> : <Bell aria-hidden="true" />}</span>
                 <div className="admin-row-main"><strong>{n.head}</strong><small>{n.body}</small></div>
                 <time>{ago(n.time)}</time>
               </div>))}
-            {!notifications.length && <p className="muted">No notifications yet.</p>}
+            {!notifications.length && <p className="muted empty-state">No notifications yet.</p>}
             <div className="admin-health"><Gauge aria-hidden="true" /> System health: {units.filter((u) => u.conn_state === "connected").length}/{units.length} units connected</div>
           </section>
         )}

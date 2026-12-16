@@ -2106,3 +2106,83 @@ body{min-height:100dvh;overflow-x:clip}
 .call-mute{background:#f1f1f5;color:var(--figma-ink)}
 .call-mute[aria-pressed="true"]{background:var(--figma-soft);color:var(--figma-hover)}
 @media (max-width:760px){.call-card{bottom:calc(5.4rem + env(safe-area-inset-bottom))}}
+
+/* ---- Motion + centered auth/state screens (preview, approval pending) ----
+   Tasteful, fast, emergency-serious. All motion is disabled under
+   prefers-reduced-motion at the end of this block. */
+
+/* Auth: content sits in the middle of the screen, mobile + laptop.
+   Login/signup/forgot (notice) share .auth-main, so centering it
+   centers every auth state and removes the empty bottom space. */
+.entry{place-items:center}
+.auth-split{align-items:stretch}
+.auth-main{align-self:center;justify-self:center;margin:auto;width:min(100%,520px)}
+.auth-panel{justify-content:center}
+.auth-panel-copy{margin-top:0}
+@media (max-width:900px){
+  .auth-split{min-height:100dvh;place-items:center;padding:max(1rem,env(safe-area-inset-top)) .9rem max(1.4rem,env(safe-area-inset-bottom))}
+  .auth-main{align-self:center;justify-self:center;margin:auto}
+}
+
+/* State screens (restoring / unavailable): centered card, no dead space */
+.state-screen{justify-self:center;align-self:center;width:min(92vw,430px);margin:auto;text-align:center;display:grid;justify-items:center;gap:.55rem;padding:2rem 1.5rem}
+.state-screen-icon{width:72px;height:72px;border-radius:50%;background:var(--figma-primary);color:#fff;display:grid;place-items:center}
+.state-screen-icon svg{width:36px;height:36px}
+.loading-progress{display:block;width:200px;max-width:70vw;height:8px;border-radius:99px;background:#e7e7ee;overflow:hidden;margin-top:.6rem}
+.loading-progress>span{display:block;height:100%;width:45%;border-radius:99px;background:var(--figma-primary);animation:loading-slide 1.15s ease-in-out infinite}
+@keyframes loading-slide{0%{transform:translateX(-110%)}55%{transform:translateX(130%)}100%{transform:translateX(240%)}}
+
+/* Empty states: compact, centered in their panel instead of top-hugging */
+.empty-state{display:flex;align-items:center;justify-content:center;gap:.5rem;text-align:center;padding:1.6rem 1rem;margin:0}
+
+/* Page / section entrance: fade + slide up, ~200ms */
+@keyframes page-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.auth-main,.state-screen,.workspace>.panel,.rescue-home,.feature-scroll,.admin-page,.layout,.heading{animation:page-in 200ms ease-out both}
+.demo-dropdown{animation:page-in 160ms ease-out both;transform-origin:top right}
+.call-card{animation:page-in 200ms ease-out both}
+
+/* Tap feedback: buttons + icon buttons scale-press */
+button{transition:background-color 140ms ease,border-color 140ms ease,opacity 140ms ease,transform 110ms ease,box-shadow 140ms ease}
+button:active:enabled{transform:scale(.97)}
+.type-tile:active:enabled,.queue-item:active:enabled,.bottom-nav button:active:enabled,.side-link:active{transform:scale(.98)}
+.bottom-nav button svg,.side-link svg{transition:transform 140ms ease}
+.bottom-nav button.active svg,.side-link.active svg{transform:scale(1.08)}
+
+/* SOS: soft red pulse ring (tap only — no hold-to-SOS) */
+.sos-hero{position:relative}
+@keyframes sos-pulse{0%{box-shadow:0 12px 28px rgba(214,69,65,.24),0 0 0 0 rgba(214,69,65,.35)}70%{box-shadow:0 12px 28px rgba(214,69,65,.24),0 0 0 14px rgba(214,69,65,0)}100%{box-shadow:0 12px 28px rgba(214,69,65,.24),0 0 0 0 rgba(214,69,65,0)}}
+.sos-hero{animation:sos-pulse 2.2s ease-out infinite}
+.sos-hero:active:enabled{transform:scale(.985)}
+
+/* Finding unit: awaiting dot already pulses; map pins pulse too */
+@keyframes pin-pulse{0%{box-shadow:0 3px 10px rgba(23,23,28,.35),0 0 0 0 rgba(214,69,65,.45)}70%{box-shadow:0 3px 10px rgba(23,23,28,.35),0 0 0 12px rgba(214,69,65,0)}100%{box-shadow:0 3px 10px rgba(23,23,28,.35),0 0 0 0 rgba(214,69,65,0)}}
+.map-marker-lg,.user-loc-dot{animation:pin-pulse 1.8s ease-out infinite}
+
+/* Route draw-in on the selected route line (Leaflet SVG path) */
+.route-line-draw{stroke-dasharray:2400;stroke-dashoffset:2400;animation:route-draw 900ms ease-out forwards}
+@keyframes route-draw{to{stroke-dashoffset:0}}
+
+/* Notifications: staggered slide-up (delay set inline per row) */
+.admin-note{animation:page-in 240ms ease-out both}
+
+/* Resolved: check draw/pop-in */
+.resolved-banner{display:flex;gap:.9rem;align-items:center;background:var(--figma-soft-2);border:1px solid #f3d2cf;border-radius:16px;padding:1rem;margin:.8rem 0;animation:page-in 220ms ease-out both}
+.resolved-banner p{margin-top:.2rem;line-height:1.45}
+.resolved-check{width:44px;height:44px;flex:none;border-radius:50%;background:var(--figma-primary);color:#fff;display:grid;place-items:center;animation:check-pop 420ms cubic-bezier(.2,1.4,.4,1) both}
+.resolved-check svg{width:24px;height:24px}
+.resolved-check svg path{stroke-dasharray:60;stroke-dashoffset:60;animation:check-draw 450ms ease-out 120ms forwards}
+@keyframes check-pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes check-draw{to{stroke-dashoffset:0}}
+
+/* Auth route illustration: gentle dash drift toward the shield */
+.auth-route-line{animation:route-dash 1.6s linear infinite}
+@keyframes route-dash{to{background-position:24px 0}}
+
+/* Reduced motion: everything still, nothing hidden */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .route-line-draw{stroke-dasharray:none;stroke-dashoffset:0}
+  .resolved-check svg path{stroke-dasharray:none;stroke-dashoffset:0}
+  .loading-progress>span{transform:none;width:100%}
+  button:active:enabled,.sos-hero:active:enabled{transform:none}
+}

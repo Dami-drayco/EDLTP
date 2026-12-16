@@ -597,6 +597,12 @@ export function Requester({
                     {title(current.status)}
                   </span>
                 </div>
+                {current.status === "resolved" && (
+                  <div className="resolved-banner" role="status">
+                    <span className="resolved-check" aria-hidden="true"><Check weight="bold" /></span>
+                    <div><strong>Help arrived</strong><p className="muted">This incident is resolved. Thank you for staying reachable.</p></div>
+                  </div>
+                )}
                 {tracked && (
                   <VoiceCall
                     api={api}

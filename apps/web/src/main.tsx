@@ -191,9 +191,11 @@ function App() {
           </div>
         )}
         {!session && restoring ? (
-          <section className="panel" aria-label="Restoring session">
-            <h1>Restoring session…</h1>
-            <p className="muted">Checking your sign-in.</p>
+          <section className="panel state-screen" aria-label="Restoring session">
+            <span className="state-screen-icon" aria-hidden="true"><ShieldPlus weight="fill" /></span>
+            <h1>Rescue Dispatch</h1>
+            <p className="muted">Restoring session…</p>
+            <span className="loading-progress" aria-hidden="true"><span /></span>
           </section>
         ) : !session ? (
           <section className="auth-split" aria-label={mode === "login" ? "Sign in" : "Sign up"}>
@@ -303,7 +305,7 @@ function App() {
             </div>
           </section>
         ) : path !== allowed ? (
-          <section className="panel">
+          <section className="panel state-screen">
             <h1>Workspace unavailable</h1>
             <p>Your account has access to the {allowed.slice(1)} workspace.</p>
             <div>

@@ -405,7 +405,7 @@ export function Dispatcher({
                 </label>
               </div>
               {!filtered.length ? (
-                <p className="muted">
+                <p className="muted empty-state">
                   {view.value ? "No incidents match." : "Loading incidents…"}
                 </p>
               ) : (

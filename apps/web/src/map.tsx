@@ -353,6 +353,7 @@ export function LiveMap({
             lineCap: "round",
             lineJoin: "round",
             interactive: false,
+            className: "route-line-draw",
           }).addTo(layer);
         } else {
           L.polyline(latLngs, {
