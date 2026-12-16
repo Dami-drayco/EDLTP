@@ -2137,7 +2137,10 @@ body{min-height:100dvh;overflow-x:clip}
 
 /* Page / section entrance: fade + slide up, ~200ms */
 @keyframes page-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-.auth-main,.state-screen,.workspace>.panel,.rescue-home,.feature-scroll,.admin-page,.layout,.heading{animation:page-in 200ms ease-out both}
+.auth-main,.state-screen,.workspace>.panel,.rescue-home,.feature-scroll,.admin-page,.heading{animation:page-in 200ms ease-out both}
+/* Map layouts fade only — no transform, map must stay exactly in place */
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
+.layout{animation:fade-in 200ms ease-out both}
 .demo-dropdown{animation:page-in 160ms ease-out both;transform-origin:top right}
 .call-card{animation:page-in 200ms ease-out both}
 
